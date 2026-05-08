@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% from 'partials/article_card.html' import article_card %}
+
+{% block title %}Search{% if query %}: {{ query }}{% endif %}{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 py-8">
+    
+    <!-- Search Header -->
+    <div class="mb-10">
+        <h1 class="text-3xl font-black text-slate-900 mb-6">Search</h1>
+        <form action="{{ url_for('main.search') }}" method="GET">
+            <div class="relative max-w-xl">
+                <input 
+                    type="text" 
+                    name="q" 
+                    value="{{ query }}"
+                    placeholder="Search articles..." 
+                    autofocus
+                    class="w-full pl-12 pr-4 py-3 text-lg bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                >
+                <svg class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            </div>
+        </form>
+    </div>
+    
+    {% if query %}
+        {% if articles %}
+        <p class="text-sm text-slate-500 mb-6">Found {{ total }} result{% if total != 1 %}s{% endif %} for "<strong class="text-slate-900">{{ query }}</strong>"</p>
+        
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {% for article in articles %}
+            {{ article_card(article) }}
+            {% endfor %}
+        </div>
+        
+        <!-- Simple pagination -->
+        {% if total > per_page %}
+        <div class="flex items-center justify-center gap-2 mt-12">
+            {% if page > 1 %}
+            <a href="{{ url_for('main.search', q=query, page=page-1) }}" class="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50">
+                ← Previous
+            </a>
+            {% endif %}
+            
+            <span class="text-sm text-slate-500">Page {{ page }} of {{ ((total - 1) // per_page) + 1 }}</span>
+            
+            {% if page * per_page < total %}
+            <a href="{{ url_for('main.search', q=query, page=page+1) }}" class="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50">
+                Next →
+            </a>
+            {% endif %}
+        </div>
+        {% endif %}
+        
+        {% else %}
+        <div class="text-center py-16">
+            <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg class="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            </div>
+            <h3 class="text-lg font-semibold text-slate-900 mb-1">No results found</h3>
+            <p class="text-slate-500">Try different keywords or browse categories.</p>
+        </div>
+        {% endif %}
+    {% else %}
+        <div class="text-center py-16">
+            <p class="text-slate-500 text-lg">Enter a search term to find articles.</p>
+        </div>
+    {% endif %}
+    
+</div>
+{% endblock %}

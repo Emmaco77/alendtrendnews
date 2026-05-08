@@ -1,0 +1,525 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ article.title }}{% endblock %}
+
+{% block content %}
+
+<article class="story" data-article-id="{{ article.id }}" data-article-slug="{{ article.slug }}">
+
+    <!-- Story Header -->
+    <header class="story-header">
+        <div class="story-header-inner">
+            
+            <div class="story-badges">
+                {% if article.content_type == 'news' %}
+                <span class="story-badge story-badge-news">News</span>
+                {% endif %}
+                
+                {% if article.category %}
+                <a href="{{ url_for('main.category', slug=article.category.slug) }}" class="story-category">
+                    {{ article.category.name }}
+                </a>
+                {% endif %}
+                
+                {% if article.is_breaking %}
+                <span class="story-breaking">
+                    <span class="story-breaking-dot"></span> Breaking
+                </span>
+                {% endif %}
+            </div>
+
+            <h1 class="story-headline">{{ article.title }}</h1>
+            
+            {% if article.subtitle %}
+            <p class="story-standfirst">{{ article.subtitle }}</p>
+            {% endif %}
+
+            <div class="story-meta">
+                <div class="story-author">
+                    {% if article.author.avatar %}
+<div class="story-author-avatar">
+    <img src="{{ article.author.avatar }}" alt="{{ article.author.name }}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">
+</div>
+{% else %}
+<div class="story-author-avatar">{{ article.author.name[:1].upper() }}</div>
+{% endif %}
+
+                    <div class="story-author-info">
+                        <span class="story-author-name">{{ article.author.name }}</span>
+                        <span class="story-author-role">{{ article.author.get_role_display() }}</span>
+                    </div>
+                </div>
+                <div class="story-meta-details">
+                    {% if article.published_at %}
+                    <time datetime="{{ article.published_at.isoformat() }}">{{ article.published_at.strftime('%B %d, %Y') }}</time>
+                    {% endif %}
+                    <span class="story-meta-sep">·</span>
+                    <span>{{ article.get_reading_time() }}</span>
+                </div>
+            </div>
+
+        </div>
+    </header>
+
+    <!-- Featured Image -->
+    {% if article.featured_image %}
+    <div class="story-featured-image">
+        <img src="{{ article.featured_image }}" alt="{{ article.featured_image_alt or article.title }}">
+        {% if article.featured_image_caption or article.featured_image_credit %}
+        <div class="story-featured-caption">
+            <span>{{ article.featured_image_caption }}</span>
+            {% if article.featured_image_credit %}
+            <span class="story-featured-credit"> · {{ article.featured_image_credit }}</span>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Story Body -->
+    <div class="story-body" id="story-body">
+        
+        {% if article.ai_summary and article.content_type == 'news' %}
+        <div class="story-summary">
+            <span class="story-summary-label">At a glance</span>
+            <p>{{ article.ai_summary }}</p>
+        </div>
+        {% endif %}
+
+        {% set related_inserted = false %}
+
+{% for block in article.content_blocks %}
+    
+    {% if block.type == 'paragraph' %}
+    <p class="story-paragraph">{{ block.content | safe }}</p>
+
+    {% elif block.type == 'heading' %}
+    <h2 class="story-subheading">{{ block.content }}</h2>
+
+    {% elif block.type == 'image' %}
+    <figure class="story-figure">
+        <img src="{{ block.url }}" alt="{{ block.alt or '' }}" loading="lazy">
+        {% if block.caption or block.credit %}
+        <figcaption>{{ block.caption }}{% if block.credit %} <span class="story-figure-credit">· {{ block.credit }}</span>{% endif %}</figcaption>
+        {% endif %}
+    </figure>
+
+    {% elif block.type == 'video' %}
+    <figure class="story-figure story-figure-video">
+        <div class="story-video-wrapper">
+            {% if 'watch?v=' in block.url %}
+            <iframe src="https://www.youtube.com/embed/{{ block.url.split('watch?v=')[1].split('&')[0] }}" allowfullscreen></iframe>
+            {% elif 'youtu.be/' in block.url %}
+            <iframe src="https://www.youtube.com/embed/{{ block.url.split('youtu.be/')[1].split('?')[0] }}" allowfullscreen></iframe>
+            {% elif 'embed/' in block.url %}
+            <iframe src="{{ block.url }}" allowfullscreen></iframe>
+            {% endif %}
+        </div>
+        {% if block.caption %}<figcaption>{{ block.caption }}</figcaption>{% endif %}
+    </figure>
+
+    {% elif block.type == 'quote' %}
+    <blockquote class="story-quote">
+        <p>{{ block.text }}</p>
+        {% if block.attribution %}<cite>{{ block.attribution }}</cite>{% endif %}
+    </blockquote>
+
+    {% elif block.type == 'pullquote' %}
+    <div class="story-pullquote"><p>{{ block.content }}</p></div>
+
+    {% elif block.type == 'list' %}
+{% set list_items = block.get('items', []) %}
+{% if list_items is iterable and list_items is not string %}
+<ul class="story-list">
+    {% for item in list_items %}
+    {% if item is string %}<li>{{ item | safe }}</li>{% endif %}
+    {% endfor %}
+</ul>
+{% endif %}
+
+    {% endif %}
+
+    <!-- Insert Recommended Story after the 4th block -->
+    {% if loop.index == 4 and not related_inserted and related %}
+    {% set related_inserted = true %}
+    <div class="story-related">
+        <span class="story-related-label">Recommended for you</span>
+        {% set rel = related[0] %}
+        <a href="{{ url_for('main.article', slug=rel.slug) }}" class="story-related-card">
+            {% if rel.featured_image %}
+            <div class="story-related-thumb">
+                <img src="{{ rel.featured_image }}" alt="{{ rel.title }}">
+            </div>
+            {% endif %}
+            <div class="story-related-content">
+                <h4 class="story-related-title">{{ rel.title }}</h4>
+                <span class="story-related-meta">
+                    {% if rel.category %}{{ rel.category.name }} · {% endif %}{{ rel.get_reading_time() }}
+                </span>
+            </div>
+            <svg class="story-related-arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+        </a>
+    </div>
+    {% endif %}
+
+{% endfor %}
+    </div>
+
+    <!-- Action Bar (Like + Save) -->
+    <div class="story-actions">
+        <button class="story-action-btn {% if article.is_liked_by(current_user) %}active{% endif %}" id="like-btn" onclick="toggleLike()">
+            <svg viewBox="0 0 24 24" fill="{% if article.is_liked_by(current_user) %}#DC2626{% else %}none{% endif %}" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+            <span id="like-count">{{ article.get_like_count() }}</span>
+        </button>
+        <button class="story-action-btn {% if article.is_bookmarked_by(current_user) %}active{% endif %}" id="bookmark-btn" onclick="toggleBookmark()">
+            <svg viewBox="0 0 24 24" fill="{% if article.is_bookmarked_by(current_user) %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
+            <span>{% if article.is_bookmarked_by(current_user) %}Saved{% else %}Save{% endif %}</span>
+        </button>
+    </div>
+
+    <!-- Share Bar -->
+    <div class="story-share">
+        <span>Share this story</span>
+        <div class="story-share-buttons">
+            <button onclick="shareStory('twitter')" title="Twitter">
+                <svg fill="currentColor" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+            </button>
+            <button onclick="shareStory('facebook')" title="Facebook">
+                <svg fill="currentColor" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+            </button>
+            <button onclick="shareStory('copy')" title="Copy link">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Comments Section -->
+    <section class="story-comments" id="comments-section">
+        <h3 class="story-comments-title">Comments <span id="comment-count">(0)</span></h3>
+        
+        <!-- Comment Form -->
+        <div class="story-comment-form">
+            {% if current_user.is_authenticated %}
+            <textarea id="comment-input" placeholder="Share your thoughts..." rows="3"></textarea>
+            <button onclick="postComment()" class="story-comment-submit">Post Comment</button>
+            {% else %}
+            <div class="story-comment-login-prompt">
+                <p>Want to join the discussion?</p>
+                <button onclick="openAuthModal('register')" class="story-comment-register-btn">Register</button>
+                <span>or</span>
+                <button onclick="openAuthModal('login')" class="story-comment-login-btn">Sign In</button>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Comments List -->
+        <div class="story-comments-list" id="comments-list">
+            <!-- AJAX loaded -->
+        </div>
+    </section>
+
+    <!-- Prev / Next Navigation -->
+    <nav class="story-nav">
+        {% if prev_article %}
+        <a href="{{ url_for('main.article', slug=prev_article.slug) }}" class="story-nav-link story-nav-prev">
+            <span class="story-nav-label">← Previous Story</span>
+            <span class="story-nav-title">{{ prev_article.title }}</span>
+        </a>
+        {% else %}<div></div>{% endif %}
+        {% if next_article %}
+        <a href="{{ url_for('main.article', slug=next_article.slug) }}" class="story-nav-link story-nav-next">
+            <span class="story-nav-label">Next Story →</span>
+            <span class="story-nav-title">{{ next_article.title }}</span>
+        </a>
+        {% endif %}
+    </nav>
+
+    <!-- More to Read -->
+    {% set more_stories = article.get_related_stories() %}
+    {% if more_stories %}
+    <section class="more-to-read">
+        <h2 class="more-to-read-title">More to Read</h2>
+        <div class="more-to-read-grid">
+            {% for story in more_stories %}
+            <a href="{{ url_for('main.article', slug=story.slug) }}" class="more-to-read-card">
+                <div class="more-to-read-thumb">
+                    {% if story.featured_image %}
+                    <img src="{{ story.featured_image }}" alt="{{ story.title }}" loading="lazy">
+                    {% else %}
+                    <div class="more-to-read-placeholder">
+                        <svg fill="none" stroke="#CCC" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="more-to-read-text">
+                    <h4 class="more-to-read-headline">{{ story.title }}</h4>
+                    <span class="more-to-read-meta">{{ story.get_reading_time() }}</span>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+</article>
+
+<!-- Auth Modal -->
+<div class="modal-overlay" id="auth-modal">
+    <div class="modal-box">
+        <button class="modal-close" onclick="closeAuthModal()">&times;</button>
+        <div id="auth-modal-content"></div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const articleId = {{ article.id }};
+let hasNudged = false;
+
+// ============ LIKE ============
+function toggleLike() {
+    {% if not current_user.is_authenticated %}
+    openAuthModal('register');
+    return;
+    {% endif %}
+    
+    fetch(`/api/articles/${articleId}/like`, { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('like-count').textContent = data.count;
+            const btn = document.getElementById('like-btn');
+            const svg = btn.querySelector('svg');
+            if (data.liked) {
+                btn.classList.add('active');
+                svg.setAttribute('fill', '#DC2626');
+            } else {
+                btn.classList.remove('active');
+                svg.setAttribute('fill', 'none');
+            }
+        });
+}
+
+// ============ BOOKMARK ============
+function toggleBookmark() {
+    {% if not current_user.is_authenticated %}
+    openAuthModal('register');
+    return;
+    {% endif %}
+    
+    fetch(`/api/articles/${articleId}/bookmark`, { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            const btn = document.getElementById('bookmark-btn');
+            const span = btn.querySelector('span');
+            const svg = btn.querySelector('svg');
+            if (data.bookmarked) {
+                btn.classList.add('active');
+                svg.setAttribute('fill', 'currentColor');
+                span.textContent = 'Saved';
+            } else {
+                btn.classList.remove('active');
+                svg.setAttribute('fill', 'none');
+                span.textContent = 'Save';
+            }
+        });
+}
+
+// ============ COMMENTS ============
+function loadComments() {
+    fetch(`/api/articles/${articleId}/comments`)
+        .then(r => r.json())
+        .then(data => {
+            const list = document.getElementById('comments-list');
+            document.getElementById('comment-count').textContent = `(${data.comments.length})`;
+            
+            if (data.comments.length === 0) {
+                list.innerHTML = '<p class="story-comments-empty">No comments yet. Be the first to share your thoughts.</p>';
+                return;
+            }
+            
+            list.innerHTML = data.comments.map(c => `
+                <div class="story-comment-item" id="comment-${c.id}">
+                    <div class="story-comment-avatar">
+                        ${c.author_avatar_url 
+                            ? `<img src="${c.author_avatar_url}" alt="${c.author}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">` 
+                            : c.author_avatar}
+                    </div>
+                    <div class="story-comment-body">
+                        <div class="story-comment-header">
+                            <span class="story-comment-author">${c.author}</span>
+                            <span class="story-comment-time">${c.time_ago}</span>
+                        </div>
+                        <p class="story-comment-text" id="comment-text-${c.id}">${escapeHtml(c.body)}</p>
+                        ${c.is_owner ? `
+                        <div class="story-comment-actions">
+                            <button onclick="editComment(${c.id})" class="story-comment-action-btn">Edit</button>
+                            <button onclick="deleteComment(${c.id})" class="story-comment-action-btn story-comment-action-delete">Delete</button>
+                        </div>
+                        ` : ''}
+                        <div id="comment-edit-area-${c.id}" style="display:none;margin-top:0.5rem;">
+                            <textarea id="comment-edit-input-${c.id}" class="story-comment-edit-input" rows="2">${escapeHtml(c.body)}</textarea>
+                            <div style="display:flex;gap:0.5rem;margin-top:0.5rem;">
+                                <button onclick="saveCommentEdit(${c.id})" class="story-comment-submit" style="padding:0.375rem 0.75rem;font-size:0.75rem;">Save</button>
+                                <button onclick="cancelCommentEdit(${c.id})" class="story-comment-cancel-btn">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        });
+}
+
+function editComment(commentId) {
+    document.getElementById('comment-text-' + commentId).style.display = 'none';
+    document.getElementById('comment-edit-area-' + commentId).style.display = 'block';
+    document.getElementById('comment-edit-input-' + commentId).focus();
+}
+
+function cancelCommentEdit(commentId) {
+    document.getElementById('comment-text-' + commentId).style.display = 'block';
+    document.getElementById('comment-edit-area-' + commentId).style.display = 'none';
+}
+
+function saveCommentEdit(commentId) {
+    const body = document.getElementById('comment-edit-input-' + commentId).value.trim();
+    if (!body || body.length < 3) {
+        alert('Comment must be at least 3 characters.');
+        return;
+    }
+    
+    fetch(`/api/comments/${commentId}`, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({body: body})
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            loadComments();
+        } else {
+            alert(data.error || 'Failed to update');
+        }
+    });
+}
+
+function deleteComment(commentId) {
+    if (!confirm('Delete this comment? This cannot be undone.')) return;
+    
+    fetch(`/api/comments/${commentId}`, { method: 'DELETE' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                loadComments();
+            } else {
+                alert(data.error || 'Failed to delete');
+            }
+        });
+}
+function postComment() {
+    const input = document.getElementById('comment-input');
+    const body = input.value.trim();
+    
+    if (!body || body.length < 3) {
+        alert('Comment must be at least 3 characters.');
+        return;
+    }
+    
+    fetch(`/api/articles/${articleId}/comments`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({body: body})
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+        input.value = '';
+        loadComments();
+    });
+}
+
+// ============ AUTH MODAL ============
+function openAuthModal(mode) {
+    const modal = document.getElementById('auth-modal');
+    const content = document.getElementById('auth-modal-content');
+    
+    if (mode === 'login') {
+        content.innerHTML = `
+            <h2 class="modal-title">Welcome Back</h2>
+            <p class="modal-subtitle">Sign in to continue</p>
+            <form method="POST" action="{{ url_for('auth.login') }}" class="modal-form">
+                <input type="email" name="email" placeholder="Email" required class="modal-input">
+                <input type="password" name="password" placeholder="Password" required class="modal-input">
+                <button type="submit" class="modal-submit">Sign In</button>
+            </form>
+            <p class="modal-switch">Don't have an account? <a href="#" onclick="openAuthModal('register')">Register</a></p>
+        `;
+    } else {
+        content.innerHTML = `
+            <h2 class="modal-title">Join {{ site_name }}</h2>
+            <p class="modal-subtitle">Create an account to like, save, and comment</p>
+            <form method="POST" action="{{ url_for('auth.register') }}" class="modal-form">
+                <input type="text" name="name" placeholder="Full Name" required class="modal-input">
+                <input type="email" name="email" placeholder="Email" required class="modal-input">
+                <input type="password" name="password" placeholder="Password (8+ characters)" required minlength="8" class="modal-input">
+                <input type="password" name="confirm_password" placeholder="Confirm Password" required class="modal-input">
+                <button type="submit" class="modal-submit">Create Account</button>
+            </form>
+            <p class="modal-switch">Already have an account? <a href="#" onclick="openAuthModal('login')">Sign In</a></p>
+        `;
+    }
+    
+    modal.classList.add('active');
+}
+
+function closeAuthModal() {
+    document.getElementById('auth-modal').classList.remove('active');
+}
+
+// Close modal on overlay click
+document.getElementById('auth-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeAuthModal();
+});
+
+// ============ SCROLL NUDGE ============
+window.addEventListener('scroll', function() {
+    if (hasNudged) return;
+    
+    {% if not current_user.is_authenticated %}
+    const storyBody = document.getElementById('story-body');
+    if (!storyBody) return;
+    
+    const rect = storyBody.getBoundingClientRect();
+    const scrollPercent = (window.innerHeight - rect.top) / rect.height;
+    
+    if (scrollPercent > 0.6) {
+        hasNudged = true;
+        setTimeout(() => openAuthModal('register'), 2000);
+    }
+    {% endif %}
+});
+
+// ============ SHARE ============
+function shareStory(platform) {
+    const url = encodeURIComponent(window.location.href);
+    const title = encodeURIComponent('{{ article.title }}');
+    if (platform === 'twitter') window.open('https://twitter.com/intent/tweet?url='+url+'&text='+title, '_blank', 'width=600,height=400');
+    else if (platform === 'facebook') window.open('https://www.facebook.com/sharer/sharer.php?u='+url, '_blank', 'width=600,height=400');
+    else if (platform === 'copy') navigator.clipboard.writeText(window.location.href).then(() => alert('Link copied!'));
+}
+
+// ============ HELPERS ============
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// ============ INIT ============
+loadComments();
+</script>
+{% endblock %}

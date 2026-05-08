@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+
+{% block title %}Comments{% endblock %}
+
+{% block content %}
+<div class="admin-layout">
+    <div class="admin-container">
+
+        <div class="admin-page-header">
+            <h1 class="admin-page-title">Comments</h1>
+        </div>
+
+        {% if comments.items %}
+        <div class="admin-comments-list">
+            {% for comment in comments.items %}
+            <div class="admin-comment-row">
+                <div class="admin-comment-avatar">{{ comment.user.name[:1].upper() }}</div>
+                <div class="admin-comment-content">
+                    <div class="admin-comment-header">
+                        <strong>{{ comment.user.name }}</strong>
+                        <span>on</span>
+                        <a href="{{ url_for('main.article', slug=comment.article.slug) }}" class="admin-comment-article-link">
+                            {{ comment.article.title[:60] }}{% if comment.article.title|length > 60 %}...{% endif %}
+                        </a>
+                        <span>· {{ comment.created_at|timeago }}</span>
+                        {% if not comment.is_approved %}
+                        <span class="admin-status-badge admin-status-draft">Pending</span>
+                        {% endif %}
+                    </div>
+                    <p class="admin-comment-body">{{ comment.body }}</p>
+                    <div class="admin-comment-actions">
+                        {% if not comment.is_approved %}
+                        <form method="POST" action="{{ url_for('admin.approve_comment', comment_id=comment.id) }}" style="display:inline">
+                            <button class="admin-btn-text admin-btn-text-green">Approve</button>
+                        </form>
+                        {% endif %}
+                        <button onclick="confirmAction('{{ url_for('admin.delete_comment', comment_id=comment.id) }}', 'Delete this comment?')" class="admin-btn-text admin-btn-text-red">Delete</button>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        {% if comments.pages > 1 %}
+        <div class="admin-pagination">
+            {% if comments.has_prev %}
+            <a href="{{ url_for('admin.comments', page=comments.prev_num) }}">← Prev</a>
+            {% endif %}
+            <span>Page {{ comments.page }} of {{ comments.pages }}</span>
+            {% if comments.has_next %}
+            <a href="{{ url_for('admin.comments', page=comments.next_num) }}">Next →</a>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% else %}
+        <div class="admin-empty-full">
+            <p>No comments yet.</p>
+        </div>
+        {% endif %}
+
+    </div>
+</div>
+
+<div class="modal-overlay" id="confirm-modal">
+    <div class="modal-box modal-box-sm">
+        <p id="confirm-message" class="modal-confirm-text"></p>
+        <div class="modal-confirm-actions">
+            <button onclick="closeModal()" class="admin-btn admin-btn-ghost">Cancel</button>
+            <form id="confirm-form" method="POST">
+                <button type="submit" class="admin-btn admin-btn-primary">Confirm</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function confirmAction(url, message) {
+    document.getElementById('confirm-message').textContent = message;
+    document.getElementById('confirm-form').action = url;
+    document.getElementById('confirm-modal').classList.add('active');
+}
+function closeModal() {
+    document.getElementById('confirm-modal').classList.remove('active');
+}
+document.getElementById('confirm-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+});
+</script>
+{% endblock %}

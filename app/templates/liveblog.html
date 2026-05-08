@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+
+{% block title %}LIVE: {{ article.title }}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 py-8">
+    
+    <!-- Header -->
+    <div class="mb-8">
+        <div class="flex items-center gap-3 mb-3">
+            <span class="flex items-center gap-1.5 bg-red-600 text-white px-3 py-1 rounded-full text-xs font-bold uppercase animate-pulse">
+                <span class="w-2 h-2 bg-white rounded-full"></span>
+                Live
+            </span>
+            {% if article.category %}
+            <span class="text-sm text-slate-500">{{ article.category.name }}</span>
+            {% endif %}
+        </div>
+        <h1 class="text-3xl font-black text-slate-900 mb-2">{{ article.title }}</h1>
+        <p class="text-slate-500">Live updates as they happen.</p>
+    </div>
+    
+    <!-- Live Updates Feed -->
+    <div id="live-feed" class="space-y-4 mb-8">
+        <!-- Updates will appear here via SSE -->
+        <div id="live-empty" class="text-center py-12">
+            <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg class="w-8 h-8 text-slate-400 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            </div>
+            <p class="text-slate-500">Waiting for updates...</p>
+        </div>
+    </div>
+    
+    <!-- Back to article -->
+    <a href="{{ url_for('main.article', slug=article.slug) }}" class="text-blue-600 hover:text-blue-700 text-sm font-medium">
+        ← View full article
+    </a>
+    
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/live.js') }}"></script>
+<script>
+    // Connect to live stream
+    const slug = "{{ article.slug }}";
+    LiveBlog.connect(slug);
+</script>
+{% endblock %}

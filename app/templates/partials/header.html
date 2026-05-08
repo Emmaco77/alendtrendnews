@@ -1,0 +1,97 @@
+<header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
+    <!-- Top bar -->
+    <div class="bg-slate-900 text-white text-xs py-1.5">
+        <div class="max-w-7xl mx-auto px-4 flex justify-between items-center">
+            <span class="text-slate-400">{{ current_datetime.strftime('%A, %B %d, %Y') if current_datetime is defined else '' }}</span>
+            <div class="flex items-center gap-4">
+                {% if current_user.is_authenticated %}
+    {% if current_user.avatar %}
+    <img src="{{ current_user.avatar }}" alt="{{ current_user.name }}" 
+         style="width:24px;height:24px;border-radius:50%;object-fit:cover;">
+    {% endif %}
+    <span>Welcome, {{ current_user.name }}</span>
+                    {% if current_user.role in ('admin', 'editor', 'author', 'reporter') %}
+                    <a href="{{ url_for('admin.dashboard') }}" class="text-blue-400 hover:text-blue-300">Dashboard</a>
+                    {% endif %}
+                    <a href="{{ url_for('account.dashboard') }}" class="text-sm text-slate-400 hover:text-white">My Account</a>
+                    <a href="{{ url_for('auth.logout') }}" class="text-slate-400 hover:text-white">Logout</a>
+                {% else %}
+                    <a href="{{ url_for('auth.login') }}" class="text-slate-400 hover:text-white">Sign In</a>
+                    <a href="{{ url_for('auth.register') }}" class="text-blue-400 hover:text-blue-300">Register</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- Main header -->
+    <div class="max-w-7xl mx-auto px-4">
+        <div class="flex items-center justify-between h-16">
+            <!-- Logo -->
+            <a href="{{ url_for('main.index') }}" class="flex items-center gap-2 flex-shrink-0">
+                <div class="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
+                    <span class="text-white font-black text-lg">A</span>
+                </div>
+                <span class="text-xl font-black text-slate-900 tracking-tight">{{ site_name }}</span>
+            </a>
+            
+            <!-- Desktop Nav -->
+            <nav class="hidden lg:flex items-center gap-1">
+                <a href="{{ url_for('main.index') }}" class="px-3 py-2 text-sm font-medium text-slate-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">Home</a>
+                {% for cat in categories[:6] %}
+                <a href="{{ url_for('main.category', slug=cat.slug) }}" class="px-3 py-2 text-sm font-medium text-slate-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">{{ cat.name }}</a>
+                {% endfor %}
+                {% if categories|length > 6 %}
+                <div class="relative group">
+                    <button class="px-3 py-2 text-sm font-medium text-slate-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">More</button>
+                    <div class="absolute top-full right-0 mt-1 w-48 bg-white rounded-xl shadow-lg border border-slate-200 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
+                        {% for cat in categories[6:] %}
+                        <a href="{{ url_for('main.category', slug=cat.slug) }}" class="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 first:rounded-t-xl last:rounded-b-xl">{{ cat.name }}</a>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </nav>
+            
+            <!-- Actions -->
+            <div class="flex items-center gap-3">
+                <!-- Search -->
+                <form action="{{ url_for('main.search') }}" method="GET" class="hidden sm:flex items-center">
+                    <div class="relative">
+                        <input 
+                            type="text" 
+                            name="q" 
+                            placeholder="Search..." 
+                            class="w-48 pl-9 pr-4 py-2 text-sm bg-slate-100 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all"
+                        >
+                        <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </div>
+                </form>
+                
+                <!-- Mobile menu button -->
+                <button id="mobile-menu-btn" class="lg:hidden p-2 text-slate-600 hover:text-slate-900">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Mobile nav (hidden by default) -->
+    <div id="mobile-nav" class="lg:hidden hidden border-t border-slate-200 bg-white">
+        <div class="px-4 py-3 space-y-1">
+            <a href="{{ url_for('main.index') }}" class="block px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 rounded-lg">Home</a>
+            {% for cat in categories %}
+            <a href="{{ url_for('main.category', slug=cat.slug) }}" class="block px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 rounded-lg">{{ cat.name }}</a>
+            {% endfor %}
+            
+            <!-- Mobile search -->
+            <form action="{{ url_for('main.search') }}" method="GET" class="pt-2 sm:hidden">
+                <input 
+                    type="text" 
+                    name="q" 
+                    placeholder="Search articles..." 
+                    class="w-full px-4 py-2 text-sm bg-slate-100 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+            </form>
+        </div>
+    </div>
+</header>

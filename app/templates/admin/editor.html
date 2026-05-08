@@ -1,0 +1,703 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if article %}Edit Story{% else %}New Story{% endif %}{% endblock %}
+
+{% block content %}
+<div class="editor-layout">
+    
+    <!-- TOP BAR -->
+    <div class="editor-topbar">
+        <div class="editor-topbar-left">
+            <a href="{{ url_for('admin.articles') }}" class="editor-back-btn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </a>
+            <div>
+                <h1 class="editor-title">{% if article %}Editing Story{% else %}New Story{% endif %}</h1>
+                <div class="editor-status-row">
+                    {% if article %}
+                    <span class="editor-status-badge editor-status-{{ article.status }}">{{ article.status }}</span>
+                    {% endif %}
+                    <span class="editor-word-count" id="word-count">0 words</span>
+                    <span class="editor-auto-save" id="auto-save-indicator" style="display:none">Draft saved</span>
+                </div>
+            </div>
+        </div>
+        <div class="editor-topbar-right">
+            {% if article and article.status == 'published' %}
+            <a href="{{ url_for('main.article', slug=article.slug) }}" target="_blank" class="editor-btn editor-btn-ghost">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                View
+            </a>
+            {% endif %}
+            <button type="button" onclick="submitForm('save')" class="editor-btn editor-btn-ghost">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                Save Draft
+            </button>
+            <button type="button" onclick="submitForm('publish')" class="editor-btn editor-btn-primary">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12 10 17 19 8"/></svg>
+                Publish
+            </button>
+        </div>
+    </div>
+
+    <!-- MAIN AREA -->
+    <div class="editor-main">
+        
+        <!-- WRITING AREA -->
+        <div class="editor-writing-area">
+            
+            <!-- Content Type -->
+            <div class="editor-type-row">
+                <span class="editor-type-label">Type</span>
+                {% set ctype = article.content_type if article else 'news' %}
+                <button type="button" onclick="selectType('news')" class="editor-type-btn {% if ctype == 'news' %}editor-type-active-news{% endif %}" id="type-btn-news">News</button>
+                <button type="button" onclick="selectType('article')" class="editor-type-btn {% if ctype == 'article' %}editor-type-active-article{% endif %}" id="type-btn-article">Article</button>
+            </div>
+
+            <!-- Title -->
+            <div class="editor-title-box">
+                <textarea id="article-title" placeholder="Write your headline..." rows="2" class="editor-headline-input">{{ article.title if article else '' }}</textarea>
+                <input type="text" id="article-subtitle" placeholder="Subtitle or deck (optional)" value="{{ article.subtitle if article else '' }}" class="editor-subtitle-input">
+            </div>
+
+            <!-- Blocks -->
+            <div id="content-blocks" class="editor-blocks-container"></div>
+
+            <!-- Add buttons -->
+            <div class="editor-add-row">
+                <button type="button" onclick="addBlock('paragraph')" class="editor-add-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    Text
+                </button>
+                <button type="button" onclick="addBlock('heading')" class="editor-add-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="14" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+                    Heading
+                </button>
+                <button type="button" onclick="addBlock('image')" class="editor-add-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    Image
+                </button>
+                <button type="button" onclick="addBlock('video')" class="editor-add-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+                    Video
+                </button>
+                <button type="button" onclick="addBlock('quote')" class="editor-add-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></svg>
+                    Quote
+                </button>
+                <button type="button" onclick="addBlock('list')" class="editor-add-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                    List
+                </button>
+                <button type="button" onclick="addBlock('pullquote')" class="editor-add-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10 11h-4a1 1 0 01-1-1V5a1 1 0 011-1h4a1 1 0 011 1v5a1 1 0 01-1 1z"/><path d="M20 11h-4a1 1 0 01-1-1V5a1 1 0 011-1h4a1 1 0 011 1v5a1 1 0 01-1 1z"/><path d="M6 15v-1a1 1 0 011-1h1"/><path d="M16 15v-1a1 1 0 011-1h1"/><path d="M8 19h8"/></svg>
+                    Pullquote
+                </button>
+            </div>
+        </div>
+
+        <!-- SIDEBAR -->
+        <div class="editor-sidebar">
+            
+            <!-- Story Settings -->
+            <div class="editor-panel">
+                <h3 class="editor-panel-title">Story Settings</h3>
+                
+                <div class="editor-field">
+                    <label class="editor-label">Category</label>
+                    <select id="article-category" class="editor-select">
+                        <option value="">Select category</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat.id }}" {% if article and article.category_id == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="editor-field editor-field-row">
+                    <span class="editor-label">Show in Hero</span>
+                    <label class="editor-switch">
+                        <input type="checkbox" id="article-featured" {% if article and article.is_featured %}checked{% endif %}>
+                        <span class="editor-switch-slider"></span>
+                    </label>
+                </div>
+
+                <div class="editor-field editor-field-row">
+                    <span class="editor-label">Editor's Pick</span>
+                    <label class="editor-switch">
+                        <input type="checkbox" id="article-editors-pick" {% if article and article.is_editors_pick %}checked{% endif %}>
+                        <span class="editor-switch-slider"></span>
+                    </label>
+                </div>
+
+                <div class="editor-field editor-field-row">
+                    <span class="editor-label">Breaking News</span>
+                    <label class="editor-switch">
+                        <input type="checkbox" id="article-breaking" {% if article and article.is_breaking %}checked{% endif %} onchange="toggleBreakingOptions()">
+                        <span class="editor-switch-slider"></span>
+                    </label>
+                </div>
+
+                <div id="breaking-options" style="display:{% if article and article.is_breaking %}block{% else %}none{% endif %}; margin-top:0.5rem;">
+                    <label class="editor-label">Duration</label>
+                    <div class="editor-duration-row">
+                        <button type="button" onclick="setBreakingDuration(1)" class="editor-duration-btn" id="dur-1">1h</button>
+                        <button type="button" onclick="setBreakingDuration(2)" class="editor-duration-btn" id="dur-2">2h</button>
+                        <button type="button" onclick="setBreakingDuration(3)" class="editor-duration-btn editor-duration-active" id="dur-3">3h</button>
+                        <button type="button" onclick="setBreakingDuration(6)" class="editor-duration-btn" id="dur-6">6h</button>
+                        <button type="button" onclick="setBreakingDuration(12)" class="editor-duration-btn" id="dur-12">12h</button>
+                        <button type="button" onclick="setBreakingDuration(24)" class="editor-duration-btn" id="dur-24">24h</button>
+                    </div>
+                    <div class="editor-duration-custom">
+                        <input type="number" id="custom-duration" placeholder="Custom minutes" min="1" max="1440" class="editor-input" style="width:140px;">
+                        <button type="button" onclick="setBreakingDurationCustom()" class="editor-btn editor-btn-ghost editor-btn-sm">Set</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Featured Image -->
+            <div class="editor-panel">
+                <h3 class="editor-panel-title">Featured Image</h3>
+                
+                <div id="featured-image-preview" class="editor-image-preview">
+                    {% if article and article.featured_image %}
+                    <img src="{{ article.featured_image }}" alt="Featured">
+                    {% else %}
+                    <div class="editor-image-empty">
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        <span>No image</span>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <input type="hidden" id="featured-image-url" value="{{ article.featured_image if article else '' }}">
+
+                <div class="editor-image-actions">
+                    <button type="button" onclick="document.getElementById('featured-upload').click()" class="editor-btn editor-btn-ghost editor-btn-sm">Upload</button>
+                    <button type="button" onclick="openMediaModal('featured')" class="editor-btn editor-btn-ghost editor-btn-sm">Browse</button>
+                    <button type="button" onclick="pasteImageUrl()" class="editor-btn editor-btn-ghost editor-btn-sm">From URL</button>
+                    <input type="file" id="featured-upload" accept="image/*" class="editor-hidden-input" onchange="uploadFeaturedImage(this)">
+                </div>
+
+                <input type="text" id="featured-url-manual" placeholder="Image URL" value="{{ article.featured_image if article else '' }}" class="editor-input editor-input-mt">
+                <input type="text" id="featured-alt" placeholder="Alt text" value="{{ article.featured_image_alt if article else '' }}" class="editor-input editor-input-mt">
+                <input type="text" id="featured-caption" placeholder="Caption (optional)" value="{{ article.featured_image_caption if article else '' }}" class="editor-input editor-input-mt">
+                <input type="text" id="featured-credit" placeholder="Credit" value="{{ article.featured_image_credit if article else '' }}" class="editor-input editor-input-mt">
+            </div>
+
+            {% if article %}
+            <div class="editor-panel">
+                <h3 class="editor-panel-title">Revision</h3>
+                <div class="editor-field">
+                    <label class="editor-label">Change Summary</label>
+                    <input type="text" id="change-summary" placeholder="What changed?" class="editor-input">
+                </div>
+                <div class="editor-meta-text">
+                    <p>Revisions: {{ article.revisions.count() }}</p>
+                    {% if article.published_at %}<p>Published: {{ article.published_at|datetime }}</p>{% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+        </div>
+    </div>
+</div>
+
+<!-- MEDIA BROWSER MODAL -->
+<div class="modal-overlay" id="media-modal">
+    <div class="modal-box modal-box-wide">
+        <div class="modal-header">
+            <h3 class="modal-title">Media Library</h3>
+            <button class="modal-close" onclick="closeMediaModal()">&times;</button>
+        </div>
+        <div class="modal-search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="media-search" placeholder="Search images..." oninput="mediaPage=1;loadMedia()">
+        </div>
+        <div class="modal-media-grid" id="modal-media-grid">
+            <p style="text-align:center;color:#94A3B8;padding:2rem;">Loading...</p>
+        </div>
+        <div class="modal-media-load" id="modal-load-more" style="display:none;">
+            <button type="button" onclick="loadMedia(true)" class="editor-btn editor-btn-ghost">Load More</button>
+        </div>
+    </div>
+</div>
+
+<!-- HIDDEN FORM -->
+<form id="editor-form" method="POST" action="{{ url_for('admin.edit_article', article_id=article.id) if article else url_for('admin.new_article') }}">
+    <input type="hidden" name="title" id="f-title">
+    <input type="hidden" name="subtitle" id="f-subtitle">
+    <input type="hidden" name="content_type" id="f-ctype">
+    <input type="hidden" name="content_json" id="f-content">
+    <input type="hidden" name="category_id" id="f-category">
+    <input type="hidden" name="is_featured" id="f-featured">
+    <input type="hidden" name="is_editors_pick" id="f-epick">
+    <input type="hidden" name="is_breaking" id="f-breaking">
+    <input type="hidden" name="featured_image" id="f-fimage">
+    <input type="hidden" name="featured_image_alt" id="f-falt">
+    <input type="hidden" name="featured_image_caption" id="f-fcap">
+    <input type="hidden" name="featured_image_credit" id="f-fcredit">
+    <input type="hidden" name="change_summary" id="f-csummary">
+    <input type="hidden" name="action" id="f-action">
+    <input type="hidden" name="breaking_duration" id="f-breaking-duration" value="180">
+</form>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// ============================================
+// STATE
+// ============================================
+let contentBlocks = [];
+let selectedContentType = '{{ article.content_type if article else "news" }}';
+let mediaPage = 1;
+let mediaTarget = 'featured'; // 'featured' or block index
+let mediaSearchQuery = '';
+
+{% if article and article.content_blocks %}
+contentBlocks = {{ article.content_blocks | tojson | safe }};
+{% endif %}
+
+// ============================================
+// RENDER BLOCKS
+// ============================================
+
+function renderBlocks() {
+    const container = document.getElementById('content-blocks');
+    container.innerHTML = '';
+    contentBlocks.forEach((block, index) => {
+        container.appendChild(createBlock(block, index));
+    });
+    updateWordCount();
+}
+
+function createBlock(block, index) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'editor-block';
+    wrapper.dataset.index = index;
+    
+    let html = '';
+    const type = block.type || 'paragraph';
+    
+    html += `<div class="editor-block-header">
+        <span class="editor-block-type">${type}</span>
+        <button type="button" onclick="removeBlock(${index})" class="editor-block-remove">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+        </button>
+    </div>`;
+    
+    if (type === 'paragraph') {
+        html += `
+            <div class="editor-para-toolbar">
+                <button type="button" onclick="formatText('bold', ${index})" class="editor-format-btn" title="Bold (Ctrl+B)"><strong>B</strong></button>
+                <button type="button" onclick="formatText('italic', ${index})" class="editor-format-btn" title="Italic (Ctrl+I)"><em>I</em></button>
+                <button type="button" onclick="formatText('underline', ${index})" class="editor-format-btn" title="Underline (Ctrl+U)"><u>U</u></button>
+                <span class="editor-format-sep"></span>
+                <button type="button" onclick="insertLink(${index})" class="editor-format-btn" title="Insert Link">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>
+                </button>
+            </div>
+            <div class="editor-para-content" contenteditable="true" id="para-${index}" oninput="updateParaBlock(${index})">${block.content || ''}</div>`;
+    } else if (type === 'heading') {
+        html += `<input type="text" value="${escHtml(block.content || '')}" onchange="updateBlock(${index},'content',this.value)" placeholder="Section heading..." class="editor-heading-input">`;
+    } else if (type === 'image') {
+        html += `
+            <div class="editor-image-block">
+                ${block.url ? `<div class="editor-block-image"><img src="${block.url}" alt="${escHtml(block.alt || '')}"></div>` : '<div class="editor-image-empty"><span>No image</span></div>'}
+                <div class="editor-image-row">
+                    <input type="text" value="${escHtml(block.url || '')}" onchange="updateBlock(${index},'url',this.value);renderBlocks()" placeholder="Image URL" class="editor-input-flex" id="img-url-${index}">
+                    <button type="button" onclick="document.getElementById('bimg-${index}').click()" class="editor-btn editor-btn-ghost editor-btn-sm">Upload</button>
+                    <button type="button" onclick="openMediaModal(${index})" class="editor-btn editor-btn-ghost editor-btn-sm">Browse</button>
+                    <input type="file" id="bimg-${index}" accept="image/*" class="editor-hidden-input" onchange="uploadBlockImage(this,${index})">
+                </div>
+                <input type="text" value="${escHtml(block.alt || '')}" onchange="updateBlock(${index},'alt',this.value)" placeholder="Alt text" class="editor-input editor-input-mt">
+                <input type="text" value="${escHtml(block.caption || '')}" onchange="updateBlock(${index},'caption',this.value)" placeholder="Caption (optional)" class="editor-input editor-input-mt">
+                <input type="text" value="${escHtml(block.credit || '')}" onchange="updateBlock(${index},'credit',this.value)" placeholder="Credit" class="editor-input editor-input-mt">
+            </div>`;
+    } else if (type === 'video') {
+        html += `
+            <div class="editor-image-block">
+                ${block.url ? `<div class="editor-block-image"><div class="editor-video-preview"><iframe src="${getYouTubeEmbed(block.url)}" frameborder="0" allowfullscreen></iframe></div></div>` : '<div class="editor-image-empty"><span>Enter YouTube URL</span></div>'}
+                <input type="text" value="${escHtml(block.url || '')}" onchange="updateBlock(${index},'url',this.value);renderBlocks()" placeholder="YouTube URL" class="editor-input">
+                <input type="text" value="${escHtml(block.title || '')}" onchange="updateBlock(${index},'title',this.value)" placeholder="Video title (optional)" class="editor-input editor-input-mt">
+                <input type="text" value="${escHtml(block.caption || '')}" onchange="updateBlock(${index},'caption',this.value)" placeholder="Caption (optional)" class="editor-input editor-input-mt">
+            </div>`;
+    } else if (type === 'quote') {
+        html += `
+            <textarea onchange="updateBlock(${index},'text',this.value)" class="editor-quote-input" placeholder="Quote text...">${escHtml(block.text || '')}</textarea>
+            <input type="text" value="${escHtml(block.attribution || '')}" onchange="updateBlock(${index},'attribution',this.value)" placeholder="Attribution" class="editor-input editor-input-mt">`;
+    } else if (type === 'list') {
+        const items = Array.isArray(block.items) && block.items.length > 0 ? block.items : [''];
+        html += `<div id="list-${index}">`;
+        items.forEach((item, i) => {
+            html += `<div class="editor-list-item">
+                <span class="editor-list-bullet">•</span>
+                <input type="text" value="${escHtml(item)}" onchange="updateListItem(${index},${i},this.value)" class="editor-list-input" placeholder="List item...">
+                <button type="button" onclick="removeListItem(${index},${i})" class="editor-list-remove">×</button>
+            </div>`;
+        });
+        html += `</div><button type="button" onclick="addListItem(${index})" class="editor-add-list-item">+ Add item</button>`;
+    } else if (type === 'pullquote') {
+        html += `<textarea onchange="updateBlock(${index},'content',this.value)" class="editor-pullquote-input" placeholder="Pullquote...">${escHtml(block.content || '')}</textarea>`;
+    }
+    
+    wrapper.innerHTML = html;
+    return wrapper;
+}
+
+function escHtml(text) {
+    if (!text) return '';
+    return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function getYouTubeEmbed(url) {
+    if (!url) return '';
+    const match = url.match(/(?:youtu\.be\/|watch\?v=|embed\/)([^&?#]+)/);
+    return match ? `https://www.youtube.com/embed/${match[1]}` : '';
+}
+
+// ============================================
+// BLOCK OPERATIONS
+// ============================================
+
+function addBlock(type) {
+    const b = { type };
+    if (type === 'paragraph' || type === 'heading' || type === 'pullquote') b.content = '';
+    else if (type === 'image') { b.url = ''; b.alt = ''; b.caption = ''; b.credit = ''; }
+    else if (type === 'video') { b.url = ''; b.title = ''; b.caption = ''; }
+    else if (type === 'quote') { b.text = ''; b.attribution = ''; }
+    else if (type === 'list') b.items = [''];
+    contentBlocks.push(b);
+    renderBlocks();
+    const blocks = document.getElementById('content-blocks');
+    if (blocks.lastElementChild) blocks.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function removeBlock(i) { contentBlocks.splice(i, 1); renderBlocks(); }
+
+function updateBlock(i, k, v) {
+    if (contentBlocks[i]) contentBlocks[i][k] = v;
+    updateWordCount();
+}
+
+function updateParaBlock(i) {
+    const el = document.getElementById('para-' + i);
+    if (el && contentBlocks[i]) {
+        contentBlocks[i].content = el.innerHTML;
+        updateWordCount();
+    }
+}
+
+function addListItem(bi) {
+    if (!contentBlocks[bi].items) contentBlocks[bi].items = [];
+    contentBlocks[bi].items.push('');
+    renderBlocks();
+}
+function removeListItem(bi, ii) {
+    contentBlocks[bi].items.splice(ii, 1);
+    if (contentBlocks[bi].items.length === 0) contentBlocks[bi].items = [''];
+    renderBlocks();
+}
+function updateListItem(bi, ii, v) {
+    if (contentBlocks[bi] && contentBlocks[bi].items) contentBlocks[bi].items[ii] = v;
+}
+
+// ============================================
+// FORMATTING
+// ============================================
+
+function formatText(type, index) {
+    const el = document.getElementById('para-' + index);
+    if (!el) return;
+    el.focus();
+    switch(type) {
+        case 'bold': document.execCommand('bold', false, null); break;
+        case 'italic': document.execCommand('italic', false, null); break;
+        case 'underline': document.execCommand('underline', false, null); break;
+    }
+    updateParaBlock(index);
+    updateFormatButtons();
+}
+
+function updateFormatButtons() {
+    document.querySelectorAll('.editor-format-btn').forEach(btn => {
+        const onclick = btn.getAttribute('onclick') || '';
+        let type = '';
+        if (onclick.includes("'bold'")) type = 'bold';
+        else if (onclick.includes("'italic'")) type = 'italic';
+        else if (onclick.includes("'underline'")) type = 'underline';
+        else return;
+        btn.classList.toggle('editor-format-active', document.queryCommandState(type));
+    });
+}
+document.addEventListener('selectionchange', () => {
+    if (document.activeElement?.closest('.editor-para-content')) updateFormatButtons();
+});
+document.addEventListener('click', e => {
+    if (e.target.closest('.editor-para-content')) setTimeout(updateFormatButtons, 10);
+});
+
+function insertLink(index) {
+    const el = document.getElementById('para-' + index);
+    if (!el) return;
+    el.focus();
+    const url = prompt('Enter URL (https://...)', 'https://');
+    if (!url) return;
+    document.execCommand('createLink', false, url);
+    updateParaBlock(index);
+}
+
+// ============================================
+// UPLOAD
+// ============================================
+
+function uploadFile(file, callback) {
+    const fd = new FormData(); fd.append('file', file);
+    fetch('/admin/media/upload', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(d => { if (d.success) callback(d.media.url); else alert(d.error || 'Upload failed'); })
+        .catch(() => alert('Upload failed'));
+}
+
+function uploadFeaturedImage(input) {
+    if (input.files[0]) uploadFile(input.files[0], url => {
+        document.getElementById('featured-image-url').value = url;
+        document.getElementById('featured-url-manual').value = url;
+        document.getElementById('featured-image-preview').innerHTML = `<img src="${url}" alt="Featured">`;
+    });
+}
+
+function uploadBlockImage(input, bi) {
+    if (input.files[0]) uploadFile(input.files[0], url => {
+        contentBlocks[bi].url = url;
+        renderBlocks();
+    });
+}
+
+function pasteImageUrl() {
+    const url = prompt('Enter image URL:');
+    if (url) {
+        document.getElementById('featured-image-url').value = url;
+        document.getElementById('featured-url-manual').value = url;
+        document.getElementById('featured-image-preview').innerHTML = `<img src="${url}" alt="Featured">`;
+    }
+}
+
+// ============================================
+// MEDIA MODAL
+// ============================================
+
+function openMediaModal(target) {
+    mediaTarget = target;
+    mediaPage = 1;
+    mediaSearchQuery = '';
+    document.getElementById('media-search').value = '';
+    document.getElementById('media-modal').classList.add('active');
+    loadMedia();
+}
+
+function closeMediaModal() {
+    document.getElementById('media-modal').classList.remove('active');
+}
+
+function loadMedia(append = false) {
+    const grid = document.getElementById('modal-media-grid');
+    const loadMoreBtn = document.getElementById('modal-load-more');
+    const query = document.getElementById('media-search').value.trim();
+    
+    if (!append) {
+        grid.innerHTML = '<p style="text-align:center;color:#94A3B8;padding:2rem;">Loading...</p>';
+        mediaPage = 1;
+    }
+    
+    fetch(`/admin/media/search?page=${mediaPage}&search=${encodeURIComponent(query)}`)
+    .then(r => r.json())
+    .then(data => {
+        if (!append) grid.innerHTML = '';
+        
+        if (data.media.length === 0 && !append) {
+            grid.innerHTML = '<p style="text-align:center;color:#94A3B8;padding:2rem;">No images found.</p>';
+            loadMoreBtn.style.display = 'none';
+            return;
+        }
+        
+        data.media.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'modal-media-item';
+            div.onclick = () => selectMedia(item.url);
+            div.innerHTML = `<img src="${item.url}" alt="${item.original_filename}" loading="lazy">`;
+            grid.appendChild(div);
+        });
+        
+        loadMoreBtn.style.display = data.has_more ? 'block' : 'none';
+    })
+    .catch(() => {
+        grid.innerHTML = '<p style="text-align:center;color:#EF4444;padding:2rem;">Failed to load media.</p>';
+    });
+}
+function selectMedia(url) {
+    if (mediaTarget === 'featured') {
+        document.getElementById('featured-image-url').value = url;
+        document.getElementById('featured-url-manual').value = url;
+        document.getElementById('featured-image-preview').innerHTML = `<img src="${url}" alt="Featured">`;
+    } else if (typeof mediaTarget === 'number') {
+        contentBlocks[mediaTarget].url = url;
+        renderBlocks();
+    }
+    closeMediaModal();
+}
+
+document.getElementById('media-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeMediaModal();
+});
+
+// ============================================
+// CONTENT TYPE
+// ============================================
+
+function selectType(type) {
+    selectedContentType = type;
+    ['news', 'article'].forEach(t => {
+        document.getElementById('type-btn-' + t).className = 'editor-type-btn';
+    });
+    document.getElementById('type-btn-' + type).classList.add('editor-type-active-' + type);
+}
+
+// ============================================
+// WORD COUNT
+// ============================================
+
+function updateWordCount() {
+    let count = 0;
+    const title = document.getElementById('article-title')?.value || '';
+    count += title.split(/\s+/).filter(w => w.length > 0).length;
+    contentBlocks.forEach(block => {
+        let text = '';
+        if (block.type === 'paragraph') {
+            const div = document.createElement('div');
+            div.innerHTML = block.content || '';
+            text = div.textContent || '';
+        } else if (block.type === 'heading' || block.type === 'pullquote') {
+            text = block.content || '';
+        } else if (block.type === 'quote') {
+            text = (block.text || '') + ' ' + (block.attribution || '');
+        } else if (block.type === 'list' && Array.isArray(block.items)) {
+            text = block.items.join(' ');
+        }
+        count += text.split(/\s+/).filter(w => w.length > 0).length;
+    });
+    document.getElementById('word-count').textContent = count + ' words';
+}
+
+// ============================================
+// SUBMIT
+// ============================================
+
+function submitForm(action) {
+    const title = document.getElementById('article-title').value.trim();
+    if (!title) { alert('Please enter a headline.'); return; }
+    
+    contentBlocks.forEach((block, i) => {
+        if (block.type === 'paragraph') {
+            const el = document.getElementById('para-' + i);
+            if (el) block.content = el.innerHTML;
+        }
+    });
+    
+    document.getElementById('f-title').value = title;
+    document.getElementById('f-subtitle').value = document.getElementById('article-subtitle').value;
+    document.getElementById('f-ctype').value = selectedContentType;
+    document.getElementById('f-content').value = JSON.stringify(contentBlocks);
+    document.getElementById('f-category').value = document.getElementById('article-category').value;
+    document.getElementById('f-featured').value = document.getElementById('article-featured').checked ? 'on' : '';
+    document.getElementById('f-epick').value = document.getElementById('article-editors-pick').checked ? 'on' : '';
+    document.getElementById('f-breaking').value = document.getElementById('article-breaking').checked ? 'on' : '';
+    document.getElementById('f-fimage').value = document.getElementById('featured-image-url').value || document.getElementById('featured-url-manual').value;
+    document.getElementById('f-falt').value = document.getElementById('featured-alt').value;
+    document.getElementById('f-fcap').value = document.getElementById('featured-caption')?.value || '';
+    document.getElementById('f-fcredit').value = document.getElementById('featured-credit').value;
+    document.getElementById('f-csummary').value = document.getElementById('change-summary')?.value || '';
+    document.getElementById('f-action').value = action;
+    document.getElementById('f-breaking-duration').value = breakingDurationMinutes;
+    document.getElementById('editor-form').submit();
+}
+
+// ============================================
+// BREAKING
+// ============================================
+
+let breakingDurationMinutes = 180;
+function toggleBreakingOptions() {
+    document.getElementById('breaking-options').style.display = document.getElementById('article-breaking').checked ? 'block' : 'none';
+}
+function setBreakingDuration(hours) {
+    breakingDurationMinutes = hours * 60;
+    document.querySelectorAll('.editor-duration-btn').forEach(b => b.classList.remove('editor-duration-active'));
+    const btn = document.getElementById('dur-' + hours);
+    if (btn) btn.classList.add('editor-duration-active');
+    document.getElementById('custom-duration').value = '';
+}
+function setBreakingDurationCustom() {
+    const minutes = parseInt(document.getElementById('custom-duration').value);
+    if (minutes && minutes > 0 && minutes <= 1440) {
+        breakingDurationMinutes = minutes;
+        document.querySelectorAll('.editor-duration-btn').forEach(b => b.classList.remove('editor-duration-active'));
+    }
+}
+
+// ============================================
+// SYNC + SHORTCUTS + AUTO-SAVE
+// ============================================
+
+document.getElementById('featured-url-manual').addEventListener('input', function() {
+    document.getElementById('featured-image-url').value = this.value;
+    if (this.value) document.getElementById('featured-image-preview').innerHTML = `<img src="${this.value}" alt="Featured">`;
+});
+
+document.addEventListener('keydown', function(e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); submitForm('save'); }
+});
+
+{% if article %}
+setInterval(() => {
+    const title = document.getElementById('article-title').value.trim();
+    if (!title) return;
+    contentBlocks.forEach((block, i) => {
+        if (block.type === 'paragraph') {
+            const el = document.getElementById('para-' + i);
+            if (el) block.content = el.innerHTML;
+        }
+    });
+    const formData = new FormData();
+    formData.append('title', title);
+    formData.append('subtitle', document.getElementById('article-subtitle').value);
+    formData.append('content_type', selectedContentType);
+    formData.append('content_json', JSON.stringify(contentBlocks));
+    formData.append('category_id', document.getElementById('article-category').value);
+    formData.append('is_featured', document.getElementById('article-featured').checked ? 'on' : '');
+    formData.append('is_editors_pick', document.getElementById('article-editors-pick').checked ? 'on' : '');
+    formData.append('is_breaking', document.getElementById('article-breaking').checked ? 'on' : '');
+    formData.append('featured_image', document.getElementById('featured-image-url').value || document.getElementById('featured-url-manual').value);
+    formData.append('featured_image_alt', document.getElementById('featured-alt').value);
+    formData.append('featured_image_caption', document.getElementById('featured-caption')?.value || '');
+    formData.append('featured_image_credit', document.getElementById('featured-credit').value);
+    formData.append('breaking_duration', breakingDurationMinutes);
+    formData.append('action', 'save');
+    fetch('{{ url_for("admin.edit_article", article_id=article.id) }}', { method: 'POST', body: formData })
+        .then(() => {
+            const el = document.getElementById('auto-save-indicator');
+            el.style.display = 'inline'; el.textContent = 'Draft saved'; el.style.color = '#059669';
+            setTimeout(() => el.style.display = 'none', 2500);
+        }).catch(() => {});
+}, 30000);
+{% endif %}
+
+// ============================================
+// INIT
+// ============================================
+
+renderBlocks();
+if (contentBlocks.length === 0) addBlock('paragraph');
+updateWordCount();
+</script>
+{% endblock %}

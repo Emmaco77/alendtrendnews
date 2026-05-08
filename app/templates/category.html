@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ category.name }}{% endblock %}
+
+{% block content %}
+<div class="category-page">
+    <div class="category-container">
+
+        <!-- Category Header -->
+        <header class="category-header">
+            <div class="category-header-accent" style="background-color: {{ category.color }}"></div>
+            <div>
+                <h1 class="category-title">{{ category.name }}</h1>
+                {% if category.description %}
+                <p class="category-desc">{{ category.description }}</p>
+                {% endif %}
+            </div>
+        </header>
+
+        <!-- Lead Story -->
+        {% if lead %}
+        <section class="category-lead">
+            <a href="{{ url_for('main.article', slug=lead.slug) }}" class="category-lead-card">
+                <div class="category-lead-image">
+                    {% if lead.featured_image %}
+                    <img src="{{ lead.featured_image }}" alt="{{ lead.title }}">
+                    {% else %}
+                    <div class="category-lead-placeholder">
+                        <svg fill="none" stroke="#CCC" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="category-lead-content">
+                    <h2 class="category-lead-headline">{{ lead.title }}</h2>
+                    <p class="category-lead-excerpt">{{ lead.get_excerpt(180) | safe }} </p>
+                    <div class="category-lead-meta">
+                        {% if lead.author.avatar %}
+<img src="{{ lead.author.avatar }}" alt="{{ lead.author.name }}" style="width:18px;height:18px;border-radius:50%;object-fit:cover;display:inline-block;vertical-align:middle;">
+{% endif %}
+<span>{{ lead.author.name }}</span>
+
+
+                        <span>·</span>
+                        <span>{{ lead.published_at|timeago }}</span>
+                        <span>·</span>
+                        <span>{{ lead.get_reading_time() }}</span>
+                    </div>
+                </div>
+            </a>
+        </section>
+        {% endif %}
+
+        <!-- Stories Grid -->
+        {% if articles %}
+        <div class="category-grid" id="category-grid">
+            {% for article in articles %}
+            <div class="cat-item">
+                <a href="{{ url_for('main.article', slug=article.slug) }}" class="cat-item-thumb">
+                    {% if article.featured_image %}
+                    <img src="{{ article.featured_image }}" alt="{{ article.title }}" loading="lazy">
+                    {% else %}
+                    <div class="cat-item-thumb-placeholder">
+                        <svg fill="none" stroke="#CCC" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+                    </div>
+                    {% endif %}
+                </a>
+                <div class="cat-item-content">
+                    <h3 class="cat-item-headline">
+                        <a href="{{ url_for('main.article', slug=article.slug) }}">{{ article.title }}</a>
+                    </h3>
+                    <p class="cat-item-excerpt">{{ article.get_excerpt(120) | safe }}</p>
+                    <div class="cat-item-meta">
+                        <span>{{ article.published_at|timeago }}</span>
+                        <span>·</span>
+                        <span>{{ article.get_reading_time() }}</span>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Load More -->
+        {% if has_more %}
+        <div class="category-load-more">
+            <button id="load-more-btn" onclick="loadMore({{ page + 1 }})" class="category-load-btn">
+                Load More Stories
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+        </div>
+        {% endif %}
+
+        <!-- Empty State -->
+        {% if not lead and not articles %}
+        <div class="empty-state">
+            <div class="empty-icon-circle">
+                <svg fill="none" stroke="#CCC" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+            </div>
+            <h3 class="empty-title">No stories yet</h3>
+            <p class="empty-subtitle">Check back soon for {{ category.name.lower() }} stories.</p>
+        </div>
+        {% endif %}
+
+        <!-- Total count -->
+        <p class="category-total">Showing {{ (page - 1) * 10 + 1 if articles or lead else 0 }}–{{ [page * 10, total] | min }} of {{ total }} stories</p>
+
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let currentPage = {{ page }};
+let hasMore = {{ 'true' if has_more else 'false' }};
+
+function loadMore(page) {
+    const btn = document.getElementById('load-more-btn');
+    btn.textContent = 'Loading...';
+    btn.disabled = true;
+    
+    fetch(`{{ url_for('main.category', slug=category.slug) }}?page=${page}`, {
+        headers: {'X-Requested-With': 'XMLHttpRequest'}
+    })
+    .then(r => r.text())
+    .then(html => {
+        document.getElementById('category-grid').insertAdjacentHTML('beforeend', html);
+        currentPage = page;
+        
+        // Check if more pages exist
+        // Hide button if we've loaded all
+        const totalShown = document.querySelectorAll('.cat-item').length;
+        if (totalShown >= {{ total }}) {
+            document.querySelector('.category-load-more').remove();
+        } else {
+            btn.textContent = 'Load More Stories';
+            btn.innerHTML = 'Load More Stories <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>';
+            btn.disabled = false;
+            btn.setAttribute('onclick', `loadMore(${page + 1})`);
+        }
+    })
+    .catch(() => {
+        btn.textContent = 'Error. Try again.';
+        btn.disabled = false;
+    });
+}
+</script>
+{% endblock %}

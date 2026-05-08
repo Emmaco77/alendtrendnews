@@ -1,0 +1,301 @@
+{% extends 'base.html' %}
+
+{% block title %}Home{% endblock %}
+
+{% block content %}
+
+
+
+<div class="page-bg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+
+        <!-- HERO SECTION — Rotating Headlines -->
+{% if hero_articles %}
+<section class="hero-section">
+    <div class="hero-container" id="hero-container">
+        {% for article in hero_articles %}
+        <a href="{{ url_for('main.article', slug=article.slug) }}" 
+           class="hero-slide {% if loop.first %}active{% endif %}" 
+           data-index="{{ loop.index0 }}">
+            
+            {% if article.featured_image %}
+            <div class="hero-image-wrapper">
+                <img src="{{ article.featured_image }}" 
+                     alt="{{ article.featured_image_alt or article.title }}" 
+                     class="hero-image hero-image-zoom">
+                <div class="hero-gradient"></div>
+            </div>
+            {% else %}
+            <div class="hero-image-wrapper hero-placeholder">
+                <div class="hero-gradient"></div>
+            </div>
+            {% endif %}
+
+            <div class="hero-content">
+                {% if article.category %}
+                <span class="hero-category">{{ article.category.name }}</span>
+                {% endif %}
+                <h1 class="hero-headline">{{ article.title }}</h1>
+                <p class="hero-subtitle">{{ article.get_excerpt(160) | safe }}</p>
+                <div class="hero-meta">
+                    <div class="hero-author-avatar">
+                        {% if article.author.avatar %}
+                        <img src="{{ article.author.avatar }}" alt="{{ article.author.name }}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">
+                        {% else %}
+                        {{ article.author.name[:1].upper() }}
+                        {% endif %}
+                    </div>
+                    <span class="hero-author-name">{{ article.author.name }}</span>
+                    <span class="hero-meta-separator">·</span>
+                    <span>{{ article.published_at|timeago }}</span>
+                    <span class="hero-meta-separator">·</span>
+                    <span>{{ article.get_reading_time() }}</span>
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+
+    <!-- Dots Indicator -->
+    {% if hero_articles|length > 1 %}
+    <div class="hero-dots" id="hero-dots">
+        {% for article in hero_articles %}
+        <button class="hero-dot {% if loop.first %}active{% endif %}" 
+                data-index="{{ loop.index0 }}"
+                onclick="goToHeroSlide({{ loop.index0 }})"
+                aria-label="Slide {{ loop.index }}"></button>
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+        <!-- ========== LATEST NEWS ========== -->
+        {% if latest_news %}
+        <section class="section-block fade-in">
+            <div class="section-header">
+                <div class="section-accent section-accent-red"></div>
+                <h2 class="section-title">Latest News</h2>
+            </div>
+
+            <div class="bbc-grid">
+                {% for article in latest_news %}
+                <a href="{{ url_for('main.article', slug=article.slug) }}" class="bbc-item group">
+                    <div class="bbc-thumbnail">
+                        {% if article.featured_image %}
+                        <img src="{{ article.featured_image }}" alt="{{ article.title }}" class="bbc-thumb-img group-hover:scale-105 transition-transform duration-500 ease-out" loading="lazy">
+                        {% else %}
+                        <div class="bbc-thumb-placeholder">
+                            <svg class="w-5 h-5" fill="none" stroke="#CCC" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="bbc-text">
+                        <h3 class="bbc-headline group-hover:text-blue-600 transition-colors">{{ article.title }}</h3>
+                        <p class="bbc-excerpt">{{ article.get_excerpt(100) | safe }}</p>
+                        <div class="bbc-meta">
+                            <span>{{ article.published_at|timeago }}</span>
+                            <span>·</span>
+                            <span>{{ article.get_reading_time() }}</span>
+                        </div>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- ========== EDITOR'S PICKS ========== -->
+        {% if editors_picks %}
+        <section class="section-block section-alt fade-in">
+            <div class="section-header">
+                <div class="section-accent section-accent-amber"></div>
+                <h2 class="section-title">Editor's Picks</h2>
+            </div>
+
+            <div class="bbc-grid bbc-grid-4">
+                {% for article in editors_picks %}
+                <a href="{{ url_for('main.article', slug=article.slug) }}" class="bbc-item bbc-item-vertical group">
+                    <div class="bbc-thumbnail bbc-thumb-landscape">
+                        {% if article.featured_image %}
+                        <img src="{{ article.featured_image }}" alt="{{ article.title }}" class="bbc-thumb-img group-hover:scale-105 transition-transform duration-500 ease-out" loading="lazy">
+                        {% else %}
+                        <div class="bbc-thumb-placeholder">
+                            <svg class="w-6 h-6" fill="none" stroke="#CCC" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="bbc-text">
+                        {% if article.category %}
+                        <span class="bbc-category" style="color: {{ article.category.color }}">{{ article.category.name }}</span>
+                        {% endif %}
+                        <h3 class="bbc-headline group-hover:text-blue-600 transition-colors">{{ article.title }}</h3>
+                        <div class="bbc-meta">{{ article.published_at|timeago }}</div>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- ========== FEATURED STORIES ========== -->
+        {% if featured_articles %}
+        <section class="section-block fade-in">
+            <div class="section-header">
+                <div class="section-accent section-accent-blue"></div>
+                <h2 class="section-title">Featured Stories</h2>
+            </div>
+
+            <div class="bbc-grid bbc-grid-4">
+                {% for article in featured_articles %}
+                <a href="{{ url_for('main.article', slug=article.slug) }}" class="bbc-item bbc-item-vertical group">
+                    <div class="bbc-thumbnail bbc-thumb-landscape">
+                        {% if article.featured_image %}
+                        <img src="{{ article.featured_image }}" alt="{{ article.title }}" class="bbc-thumb-img group-hover:scale-105 transition-transform duration-500 ease-out" loading="lazy">
+                        {% endif %}
+                    </div>
+                    <div class="bbc-text">
+                        <h3 class="bbc-headline group-hover:text-blue-600 transition-colors">{{ article.title }}</h3>
+                        <div class="bbc-meta">{{ article.published_at|timeago }} · {{ article.get_reading_time() }}</div>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- ========== MORE STORIES ========== -->
+        {% if more_stories %}
+        <section class="section-block section-alt fade-in">
+            <div class="section-header">
+                <div class="section-accent section-accent-grey"></div>
+                <h2 class="section-title">More Stories</h2>
+            </div>
+
+            <div class="bbc-grid bbc-grid-4">
+                {% for article in more_stories %}
+                <a href="{{ url_for('main.article', slug=article.slug) }}" class="bbc-item bbc-item-vertical group">
+                    <div class="bbc-thumbnail bbc-thumb-landscape">
+                        {% if article.featured_image %}
+                        <img src="{{ article.featured_image }}" alt="{{ article.title }}" class="bbc-thumb-img group-hover:scale-105 transition-transform duration-500 ease-out" loading="lazy">
+                        {% endif %}
+                    </div>
+                    <div class="bbc-text">
+                        <h3 class="bbc-headline group-hover:text-blue-600 transition-colors">{{ article.title }}</h3>
+                        <div class="bbc-meta">{{ article.published_at|timeago }} · {{ article.get_reading_time() }}</div>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- ========== CATEGORY SECTIONS ========== -->
+        {% for section in category_sections %}
+        <section class="section-block fade-in">
+            <div class="section-header">
+                <div class="section-accent" style="background-color: {{ section.category.color }}"></div>
+                <h2 class="section-title">{{ section.category.name }}</h2>
+                <a href="{{ url_for('main.category', slug=section.category.slug) }}" class="section-more" style="color: {{ section.category.color }}">
+                    More {{ section.category.name }} →
+                </a>
+            </div>
+
+            <div class="bbc-grid bbc-grid-4">
+                {% for article in section.articles %}
+                <a href="{{ url_for('main.article', slug=article.slug) }}" class="bbc-item bbc-item-vertical group">
+                    <div class="bbc-thumbnail bbc-thumb-landscape">
+                        {% if article.featured_image %}
+                        <img src="{{ article.featured_image }}" alt="{{ article.title }}" class="bbc-thumb-img group-hover:scale-105 transition-transform duration-500 ease-out" loading="lazy">
+                        {% endif %}
+                    </div>
+                    <div class="bbc-text">
+                        <h3 class="bbc-headline group-hover:text-blue-600 transition-colors">{{ article.title }}</h3>
+                        <div class="bbc-meta">{{ article.published_at|timeago }}</div>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+        {% endfor %}
+
+        <!-- ========== EMPTY STATE ========== -->
+        {% if not lead and not latest_news and not editors_picks and not featured_articles and not more_stories and not category_sections %}
+        <div class="empty-state fade-in">
+            <div class="empty-icon">
+                <svg class="w-10 h-10" fill="none" stroke="#CCC" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+            </div>
+            <h2 class="empty-headline">Welcome to {{ site_name }}</h2>
+            <p class="empty-text">Your trusted source for breaking news, in-depth analysis, and stories that matter.</p>
+            {% if current_user.is_authenticated and current_user.role in ('admin', 'editor', 'author') %}
+            <a href="{{ url_for('admin.new_article') }}" class="empty-cta">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                Write Your First Story
+            </a>
+            {% endif %}
+        </div>
+        {% endif %}
+
+    </div>
+</div>
+<script>
+(function() {
+    const heroContainer = document.getElementById('hero-container');
+    if (!heroContainer) return;
+    
+    const slides = heroContainer.querySelectorAll('.hero-slide');
+    const dots = document.querySelectorAll('.hero-dot');
+    const totalSlides = slides.length;
+    
+    if (totalSlides <= 1) return;
+    
+    let currentHeroIndex = 0;
+    let heroTimer = null;
+    let heroPaused = false;
+    
+    function updateDots(index) {
+        dots.forEach((dot, i) => {
+            dot.classList.toggle('active', i === index);
+        });
+    }
+    
+    function goToHeroSlide(index) {
+        slides[currentHeroIndex].classList.remove('active');
+        currentHeroIndex = index;
+        slides[currentHeroIndex].classList.add('active');
+        updateDots(currentHeroIndex);
+    }
+    
+    function nextHeroSlide() {
+        if (heroPaused) return;
+        const next = (currentHeroIndex + 1) % totalSlides;
+        goToHeroSlide(next);
+    }
+    
+    function startHeroRotation() {
+        stopHeroRotation();
+        heroTimer = setInterval(nextHeroSlide, 5000);
+    }
+    
+    function stopHeroRotation() {
+        if (heroTimer) {
+            clearInterval(heroTimer);
+            heroTimer = null;
+        }
+    }
+    
+    // Pause on hover
+    heroContainer.addEventListener('mouseenter', () => { heroPaused = true; });
+    heroContainer.addEventListener('mouseleave', () => { heroPaused = false; });
+    
+    // Click dots
+    window.goToHeroSlide = function(index) {
+        stopHeroRotation();
+        goToHeroSlide(index);
+        startHeroRotation();
+    };
+    
+    startHeroRotation();
+})();
+</script>
+{% endblock %}

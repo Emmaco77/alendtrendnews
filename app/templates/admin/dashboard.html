@@ -1,0 +1,242 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="dash-layout">
+    <div class="dash-container">
+
+        <!-- ========== HEADER ========== -->
+        <div class="dash-header animate-fade-in">
+            <div>
+                <h1 class="dash-title">
+                    {% if current_user.role in ('admin', 'editor') %}
+                        Overview
+                    {% else %}
+                        My Workspace
+                    {% endif %}
+                </h1>
+                <p class="dash-subtitle">
+                    {% if current_user.role in ('admin', 'editor') %}
+                        {{ current_user.get_role_display() }} · Full access
+                    {% else %}
+                        {{ current_user.get_role_display() }} · {{ stats.published_articles }} published
+                    {% endif %}
+                </p>
+            </div>
+            <div class="dash-header-actions">
+                <a href="{{ url_for('admin.new_article') }}" class="dash-btn dash-btn-primary">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    New Story
+                </a>
+                <a href="{{ url_for('main.index') }}" class="dash-btn dash-btn-outline">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                    View Site
+                </a>
+            </div>
+        </div>
+
+        <!-- ========== STAT CARDS ========== -->
+        <div class="dash-stat-grid animate-fade-in animate-delay-1">
+            
+            <div class="dash-stat-card">
+                <div class="dash-stat-icon dash-stat-icon-indigo">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                </div>
+                <span class="dash-stat-value">{{ stats.total_articles }}</span>
+                <span class="dash-stat-label">Total Stories</span>
+            </div>
+
+            <div class="dash-stat-card">
+                <div class="dash-stat-icon dash-stat-icon-emerald">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                </div>
+                <span class="dash-stat-value">{{ stats.published_articles }}</span>
+                <span class="dash-stat-label">Published</span>
+            </div>
+
+            <div class="dash-stat-card">
+                <div class="dash-stat-icon dash-stat-icon-amber">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                </div>
+                <span class="dash-stat-value">{{ stats.draft_articles }}</span>
+                <span class="dash-stat-label">Drafts</span>
+            </div>
+
+            {% if current_user.role in ('admin', 'editor') %}
+            <div class="dash-stat-card">
+                <div class="dash-stat-icon dash-stat-icon-violet">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+                </div>
+                <span class="dash-stat-value">{{ stats.total_users }}</span>
+                <span class="dash-stat-label">Users</span>
+            </div>
+
+            <div class="dash-stat-card">
+                <div class="dash-stat-icon dash-stat-icon-rose">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </div>
+                <span class="dash-stat-value">{{ stats.weekly_views }}</span>
+                <span class="dash-stat-label">Weekly Views</span>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- ========== QUICK ACTIONS ========== -->
+        <div class="dash-quick-row animate-fade-in animate-delay-2">
+            <a href="{{ url_for('admin.articles') }}" class="dash-quick-card">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>Articles</span>
+            </a>
+            <a href="{{ url_for('admin.media_library') }}" class="dash-quick-card">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span>Media</span>
+            </a>
+            {% if current_user.role == 'admin' %}
+            <a href="{{ url_for('admin.users') }}" class="dash-quick-card">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+                <span>Users</span>
+            </a>
+            {% endif %}
+            {% if current_user.role in ('admin', 'editor') %}
+            <a href="{{ url_for('admin.comments') }}" class="dash-quick-card">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+                <span>Comments</span>
+                {% if pending_comments and pending_comments > 0 %}
+                <span class="dash-badge">{{ pending_comments }}</span>
+                {% endif %}
+            </a>
+            {% endif %}
+        </div>
+
+        <!-- ========== ADMIN/EDITOR SECTIONS ========== -->
+        {% if current_user.role in ('admin', 'editor') %}
+        <div class="dash-two-col animate-fade-in animate-delay-3">
+            
+            <!-- Trending -->
+            <div class="dash-panel">
+                <div class="dash-panel-header">
+                    <h3 class="dash-panel-title">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                        Trending This Week
+                    </h3>
+                </div>
+                {% if top_articles %}
+                <div class="dash-trending">
+                    {% for article, count in top_articles %}
+                    <a href="{{ url_for('admin.edit_article', article_id=article.id) }}" class="dash-trending-item">
+                        <span class="dash-rank {% if loop.index == 1 %}dash-rank-gold{% elif loop.index == 2 %}dash-rank-silver{% elif loop.index == 3 %}dash-rank-bronze{% endif %}">{{ loop.index }}</span>
+                        <div class="dash-trending-info">
+                            <span class="dash-trending-title">{{ article.title[:55] }}{% if article.title|length > 55 %}...{% endif %}</span>
+                            <span class="dash-trending-meta">{{ count }} views · {{ article.get_like_count() }} likes</span>
+                        </div>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="dash-empty">No data yet. Publish stories to see trends.</p>
+                {% endif %}
+            </div>
+
+            <!-- Activity -->
+            <div class="dash-panel">
+                <div class="dash-panel-header">
+                    <h3 class="dash-panel-title">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        Recent Activity
+                    </h3>
+                </div>
+                {% if recent_activity %}
+                <div class="dash-activity">
+                    {% for log in recent_activity %}
+                    <div class="dash-activity-item">
+                        <div class="dash-activity-dot"></div>
+                        <div class="dash-activity-content">
+                            <p class="dash-activity-text">
+                                <strong>{{ log.user.name }}</strong>
+                                <span class="dash-activity-action">{{ log.action }}</span>
+                                {% if log.target_type %}
+                                <span class="dash-activity-target">{{ log.target_type }}</span>
+                                {% endif %}
+                                {% if log.details %}
+                                <span class="dash-activity-detail">{{ log.details[:60] }}</span>
+                                {% endif %}
+                            </p>
+                            <span class="dash-activity-time">{{ log.created_at|timeago }}</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="dash-empty">No activity yet.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Top Authors -->
+        {% if current_user.role == 'admin' and top_authors %}
+        <div class="dash-panel animate-fade-in animate-delay-4">
+            <div class="dash-panel-header">
+                <h3 class="dash-panel-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                    Top Authors
+                </h3>
+            </div>
+            <div class="dash-authors">
+                {% for user, count in top_authors %}
+                <div class="dash-author-item">
+                    <div class="dash-author-avatar">
+                        {% if user.avatar %}
+                        <img src="{{ user.avatar }}" alt="{{ user.name }}">
+                        {% else %}
+                        {{ user.name[:1].upper() }}
+                        {% endif %}
+                    </div>
+                    <div class="dash-author-info">
+                        <span class="dash-author-name">{{ user.name }}</span>
+                        <span class="dash-author-role">{{ user.get_role_display() }}</span>
+                    </div>
+                    <span class="dash-author-count">{{ count }} stories</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% endif %}
+        <!-- End admin/editor sections -->
+
+        <!-- ========== RECENT STORIES (ALL ROLES) ========== -->
+        <div class="dash-panel animate-fade-in animate-delay-4">
+            <div class="dash-panel-header">
+                <h3 class="dash-panel-title">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    {% if current_user.role in ('reporter', 'author') %}My {% endif %}Recent Stories
+                </h3>
+            </div>
+            {% if recent_articles %}
+            <div class="dash-article-list">
+                {% for article in recent_articles %}
+                <a href="{{ url_for('admin.edit_article', article_id=article.id) }}" class="dash-article-row">
+                    <span class="dash-status dash-status-{{ article.status }}">{{ article.status }}</span>
+                    <span class="dash-article-title">{{ article.title or 'Untitled' }}</span>
+                    <span class="dash-article-meta">
+                        {% if current_user.role in ('admin', 'editor') %}{{ article.author.name }} · {% endif %}
+                        {{ article.updated_at|timeago }}
+                    </span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="dash-empty-state">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#CCC" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <p>No stories yet.</p>
+                <a href="{{ url_for('admin.new_article') }}">Write your first story →</a>
+            </div>
+            {% endif %}
+        </div>
+
+    </div>
+</div>
+{% endblock %}

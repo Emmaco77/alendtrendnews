@@ -1,0 +1,169 @@
+{% extends 'base.html' %}
+
+{% block title %}Users{% endblock %}
+
+{% block content %}
+<div class="admin-layout">
+    <div class="admin-container">
+
+        <!-- Header -->
+        <div class="admin-page-header">
+            <div>
+                <h1 class="admin-page-title">Users</h1>
+                <p class="admin-page-subtitle">{{ users.total }} total</p>
+            </div>
+            <button onclick="openUserModal()" class="admin-btn admin-btn-blue">
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                Add User
+            </button>
+        </div>
+
+        <!-- Search + Filter -->
+        <div class="admin-filters">
+            <form method="GET" class="admin-search-form">
+                <svg class="admin-search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                <input type="text" name="search" placeholder="Search by name or email..." value="{{ search }}" class="admin-search-input">
+            </form>
+            <select name="role" onchange="this.form.submit()" class="admin-filter-select">
+                <option value="">All Roles</option>
+                <option value="admin" {% if role_filter == 'admin' %}selected{% endif %}>Admin</option>
+                <option value="editor" {% if role_filter == 'editor' %}selected{% endif %}>Editor</option>
+                <option value="author" {% if role_filter == 'author' %}selected{% endif %}>Author</option>
+                <option value="reporter" {% if role_filter == 'reporter' %}selected{% endif %}>Reporter</option>
+                <option value="reader" {% if role_filter == 'reader' %}selected{% endif %}>Reader</option>
+            </select>
+        </div>
+
+        <!-- Users Table -->
+        <div class="admin-table-wrapper">
+            <table class="admin-data-table">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Articles</th>
+                        <th>Joined</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in users.items %}
+                    <tr>
+                        <td>
+                            <div class="admin-user-cell">
+                                {% if user.avatar %}
+                                <div class="admin-avatar-sm">
+                                    <img src="{{ user.avatar }}" alt="{{ user.name }}">
+                                </div>
+                                {% else %}
+                                <div class="admin-avatar-sm admin-avatar-sm-text">{{ user.name[:1].upper() }}</div>
+                                {% endif %}
+                                <span class="admin-user-name-text">{{ user.name }}</span>
+                            </div>
+                        </td>
+                        <td><span class="admin-email-text">{{ user.email }}</span></td>
+                        <td>
+                            <form method="POST" action="{{ url_for('admin.update_user_role', user_id=user.id) }}" class="admin-role-form">
+                                <select name="role" onchange="this.form.submit()" class="admin-role-select" {% if user.id == current_user.id %}disabled{% endif %}>
+                                    <option value="reader" {% if user.role == 'reader' %}selected{% endif %}>Reader</option>
+                                    <option value="reporter" {% if user.role == 'reporter' %}selected{% endif %}>Reporter</option>
+                                    <option value="author" {% if user.role == 'author' %}selected{% endif %}>Author</option>
+                                    <option value="editor" {% if user.role == 'editor' %}selected{% endif %}>Editor</option>
+                                    <option value="admin" {% if user.role == 'admin' %}selected{% endif %}>Admin</option>
+                                </select>
+                            </form>
+                        </td>
+                        <td>
+                            {% if user.is_active %}
+                            <span class="admin-status-badge admin-status-published">Active</span>
+                            {% else %}
+                            <span class="admin-status-badge admin-status-draft">Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ user.articles.count() }}</td>
+                        <td>{{ user.created_at.strftime('%b %d, %Y') }}</td>
+                        <td>
+                            <div class="admin-row-actions">
+                                <button onclick="document.getElementById('avatar-upload-{{ user.id }}').click()" class="admin-action-btn" title="Upload Avatar">📷</button>
+                                <form method="POST" action="{{ url_for('admin.upload_avatar', user_id=user.id) }}" enctype="multipart/form-data" style="display:none">
+                                    <input type="file" id="avatar-upload-{{ user.id }}" name="avatar" accept="image/*" onchange="this.form.submit()">
+                                </form>
+                                {% if user.id != current_user.id %}
+                                <button onclick="confirmAction('{{ url_for('admin.delete_user', user_id=user.id) }}', 'Delete {{ user.name }}? All their articles will be reassigned to you.')" class="admin-action-btn admin-action-delete" title="Delete">🗑</button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="admin-empty-cell">No users found.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        {% if users.pages > 1 %}
+        <div class="admin-pagination">
+            {% if users.has_prev %}
+            <a href="{{ url_for('admin.users', page=users.prev_num, search=search, role=role_filter) }}">← Prev</a>
+            {% endif %}
+            <span>Page {{ users.page }} of {{ users.pages }}</span>
+            {% if users.has_next %}
+            <a href="{{ url_for('admin.users', page=users.next_num, search=search, role=role_filter) }}">Next →</a>
+            {% endif %}
+        </div>
+        {% endif %}
+
+    </div>
+</div>
+
+<!-- Add User Modal -->
+<div class="modal-overlay" id="user-modal">
+    <div class="modal-box">
+        <button class="modal-close" onclick="closeUserModal()">&times;</button>
+        <h2 class="modal-title">Add New User</h2>
+        <form method="POST" action="{{ url_for('admin.create_user') }}" class="modal-form">
+            <input type="text" name="name" placeholder="Full Name" required class="modal-input">
+            <input type="email" name="email" placeholder="Email Address" required class="modal-input">
+            <input type="password" name="password" placeholder="Password (min 8 characters)" required minlength="8" class="modal-input">
+            <select name="role" class="modal-input">
+                <option value="reader">Reader</option>
+                <option value="reporter">Reporter</option>
+                <option value="author">Author</option>
+                <option value="editor">Editor</option>
+                <option value="admin">Admin</option>
+            </select>
+            <button type="submit" class="modal-submit">Create User</button>
+        </form>
+    </div>
+</div>
+
+<!-- Confirm Modal -->
+<div class="modal-overlay" id="confirm-modal">
+    <div class="modal-box modal-box-sm">
+        <p id="confirm-message" class="modal-confirm-text"></p>
+        <div class="modal-confirm-actions">
+            <button onclick="closeConfirmModal()" class="admin-btn admin-btn-ghost">Cancel</button>
+            <form id="confirm-form" method="POST">
+                <button type="submit" class="admin-btn admin-btn-primary">Confirm</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function openUserModal() { document.getElementById('user-modal').classList.add('active'); }
+function closeUserModal() { document.getElementById('user-modal').classList.remove('active'); }
+function confirmAction(url, message) {
+    document.getElementById('confirm-message').textContent = message;
+    document.getElementById('confirm-form').action = url;
+    document.getElementById('confirm-modal').classList.add('active');
+}
+function closeConfirmModal() { document.getElementById('confirm-modal').classList.remove('active'); }
+document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', function(e) { if(e.target === this) this.classList.remove('active'); }));
+</script>
+{% endblock %}

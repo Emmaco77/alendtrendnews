@@ -1,0 +1,106 @@
+<!-- BREAKING NEWS TICKER — Vertical Rotation -->
+{% if breaking %}
+<div class="breaking-ticker" id="breaking-ticker">
+    <div class="breaking-ticker-inner">
+        <a href="{{ url_for('main.article', slug=breaking[0].slug) }}" class="breaking-ticker-link" id="breaking-link">
+            <span class="breaking-ticker-badge">
+                <span class="breaking-ticker-dot"></span>
+                Breaking
+            </span>
+            <div class="breaking-ticker-text-container">
+                {% for article in breaking %}
+                <span class="breaking-ticker-text {% if loop.first %}active{% endif %}" 
+                      data-url="{{ url_for('main.article', slug=article.slug) }}"
+                      data-index="{{ loop.index0 }}">
+                    {{ article.title }}
+                </span>
+                {% endfor %}
+            </div>
+            {% if breaking|length > 1 %}
+            <span class="breaking-ticker-count">{{ breaking|length }} stories</span>
+            {% endif %}
+        </a>
+    </div>
+</div>
+{% endif %}
+
+{% block extra_scripts %}
+<script>
+(function() {
+    const container = document.querySelector('.breaking-ticker-text-container');
+    if (!container) return;
+    
+    const items = container.querySelectorAll('.breaking-ticker-text');
+    const link = document.getElementById('breaking-link');
+    const totalItems = items.length;
+    
+    // No rotation needed for single story
+    if (totalItems <= 1) return;
+    
+    let currentIndex = 0;
+    let rotationTimer = null;
+    let isPaused = false;
+    
+    function updateLink(index) {
+        const url = items[index].getAttribute('data-url');
+        if (link && url) {
+            link.href = url;
+        }
+    }
+    
+    function rotateBreaking() {
+        if (isPaused) return;
+        
+        // Exit current upward
+        items[currentIndex].classList.remove('active');
+        items[currentIndex].classList.add('exit-up');
+        
+        // Move to next
+        currentIndex = (currentIndex + 1) % totalItems;
+        
+        // Enter next from below
+        items[currentIndex].classList.remove('exit-up');
+        items[currentIndex].classList.add('active');
+        
+        // Update link
+        updateLink(currentIndex);
+        
+        // Clean up classes after animation
+        setTimeout(() => {
+            items.forEach(item => {
+                if (!item.classList.contains('active')) {
+                    item.classList.remove('exit-up');
+                }
+            });
+        }, 500);
+    }
+    
+    function startRotation() {
+        stopRotation();
+        rotationTimer = setInterval(rotateBreaking, 5000);
+    }
+    
+    function stopRotation() {
+        if (rotationTimer) {
+            clearInterval(rotationTimer);
+            rotationTimer = null;
+        }
+    }
+    
+    // Pause on hover
+    const ticker = document.getElementById('breaking-ticker');
+    if (ticker) {
+        ticker.addEventListener('mouseenter', () => {
+            isPaused = true;
+        });
+        
+        ticker.addEventListener('mouseleave', () => {
+            isPaused = false;
+        });
+    }
+    
+    // Start rotation
+    startRotation();
+})();
+</script>
+{% endblock %}

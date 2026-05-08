@@ -1,0 +1,240 @@
+{% extends 'base.html' %}
+
+{% block title %}Articles{% endblock %}
+
+{% block content %}
+<div class="dash-layout">
+    <div class="dash-container">
+
+        <!-- Header -->
+        <div class="dash-header animate-fade-in">
+            <div>
+                <h1 class="dash-title">Articles</h1>
+                <p class="dash-subtitle">{{ articles.total }} total</p>
+            </div>
+            <div class="dash-header-actions">
+                <a href="{{ url_for('admin.new_article') }}" class="dash-btn dash-btn-primary">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    New Story
+                </a>
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="dash-panel animate-fade-in animate-delay-1">
+            <div class="dash-panel-body">
+                <form method="GET" class="dash-filter-form">
+                    <div class="dash-search-wrap">
+                        <svg class="dash-search-icon-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <input type="text" name="search" placeholder="Search articles..." value="{{ current_search }}" class="dash-search-input">
+                    </div>
+                    <div class="dash-chips">
+                        <a href="{{ url_for('admin.articles', search=current_search, category=current_category, author=current_author) }}" class="dash-chip {% if not current_status %}dash-chip-active{% endif %}">All</a>
+                        <a href="{{ url_for('admin.articles', status='published', search=current_search, category=current_category, author=current_author) }}" class="dash-chip {% if current_status == 'published' %}dash-chip-active{% endif %}">Published</a>
+                        <a href="{{ url_for('admin.articles', status='draft', search=current_search, category=current_category, author=current_author) }}" class="dash-chip {% if current_status == 'draft' %}dash-chip-active{% endif %}">Drafts</a>
+                        <a href="{{ url_for('admin.articles', status='review', search=current_search, category=current_category, author=current_author) }}" class="dash-chip {% if current_status == 'review' %}dash-chip-active{% endif %}">Review</a>
+                    </div>
+                    <div class="dash-select-row">
+                        <select name="category" onchange="this.form.submit()" class="dash-select">
+                            <option value="">All Categories</option>
+                            {% for cat in categories %}
+                            <option value="{{ cat.id }}" {% if current_category == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if current_user.role in ('admin', 'editor') and authors %}
+                        <select name="author" onchange="this.form.submit()" class="dash-select">
+                            <option value="">All Authors</option>
+                            {% for author in authors %}
+                            <option value="{{ author.id }}" {% if current_author == author.id %}selected{% endif %}>{{ author.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% endif %}
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Bulk Actions Bar -->
+        <form method="POST" action="{{ url_for('admin.bulk_action') }}" id="bulk-form">
+            <div class="dash-bulk-bar animate-fade-in animate-delay-2" id="bulk-bar" style="display:none">
+                <div class="dash-bulk-left">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                    <span class="dash-bulk-count"><strong id="selected-count">0</strong> selected</span>
+                </div>
+                <div class="dash-bulk-actions">
+                    <select name="action" id="bulk-action" class="dash-select dash-select-sm">
+                        <option value="">— Choose Action —</option>
+                        <option value="publish">Publish Selected</option>
+                        <option value="delete">Delete Selected</option>
+                        <option value="category">Change Category</option>
+                    </select>
+                    <select name="new_category" id="bulk-category-select" class="dash-select dash-select-sm" style="display:none">
+                        <option value="">Select Category</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat.id }}">{{ cat.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="dash-btn dash-btn-primary dash-btn-sm">Apply</button>
+                </div>
+            </div>
+
+            <!-- Articles List -->
+            <div class="dash-panel animate-fade-in animate-delay-2">
+                {% if articles.items %}
+                <div class="dash-article-table">
+                    {% for article in articles.items %}
+                    <div class="dash-article-item">
+                        <label class="dash-checkbox-wrap">
+                            <input type="checkbox" name="article_ids" value="{{ article.id }}" class="dash-checkbox bulk-checkbox" onchange="updateBulkBar()">
+                            <span class="dash-checkbox-visual">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                            </span>
+                        </label>
+
+                        {% if article.featured_image %}
+                        <div class="dash-article-thumb">
+                            <img src="{{ article.featured_image }}" alt="{{ article.title }}">
+                        </div>
+                        {% else %}
+                        <div class="dash-article-thumb dash-article-thumb-empty">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        </div>
+                        {% endif %}
+
+                        <div class="dash-article-main">
+                            <div class="dash-article-top">
+                                <span class="dash-status dash-status-{{ article.status }}">{{ article.status }}</span>
+                                <a href="{{ url_for('admin.edit_article', article_id=article.id) }}" class="dash-article-link">
+                                    {{ article.title or 'Untitled' }}
+                                </a>
+                            </div>
+                            <div class="dash-article-info">
+                                <span>{{ article.author.name }}</span>
+                                {% if article.category %}
+                                <span class="dash-info-sep">·</span>
+                                <span>{{ article.category.name }}</span>
+                                {% endif %}
+                                <span class="dash-info-sep">·</span>
+                                <span>{{ article.updated_at|timeago }}</span>
+                            </div>
+                        </div>
+
+                        <!-- Individual Action Buttons (OUTSIDE bulk form behavior) -->
+                        <div class="dash-article-actions">
+                            <a href="{{ url_for('admin.edit_article', article_id=article.id) }}" class="dash-icon-btn" title="Edit">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                            </a>
+                            {% if article.status == 'published' %}
+                            <a href="{{ url_for('main.article', slug=article.slug) }}" class="dash-icon-btn" title="View" target="_blank">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                            </a>
+                            {% endif %}
+                            {% if current_user.can_publish(article) and article.status != 'published' %}
+                            <form method="POST" action="{{ url_for('admin.publish', article_id=article.id) }}" style="display:inline">
+                                <button type="submit" class="dash-icon-btn dash-icon-btn-green" title="Publish">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12 10 17 19 8"/></svg>
+                                </button>
+                            </form>
+                            {% endif %}
+                            {% if current_user.can_delete(article) %}
+                            <button type="button" onclick="deleteArticle({{ article.id }}, '{{ article.title|e }}')" class="dash-icon-btn dash-icon-btn-red" title="Delete">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+                            </button>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="dash-empty-state">
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <p class="dash-empty-title">No articles found</p>
+                    <p class="dash-empty-desc">Try adjusting your filters or create a new story.</p>
+                    <a href="{{ url_for('admin.new_article') }}" class="dash-btn dash-btn-primary">Create First Story</a>
+                </div>
+                {% endif %}
+            </div>
+        </form>
+
+        <!-- Pagination -->
+        {% if articles.pages > 1 %}
+        <div class="dash-pagination animate-fade-in animate-delay-3">
+            {% if articles.has_prev %}
+            <a href="{{ url_for('admin.articles', page=articles.prev_num, status=current_status, search=current_search, category=current_category, author=current_author) }}" class="dash-page-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                Previous
+            </a>
+            {% endif %}
+            <div class="dash-page-numbers">
+                {% for page_num in articles.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+                    {% if page_num %}
+                        {% if page_num == articles.page %}
+                        <span class="dash-page-current">{{ page_num }}</span>
+                        {% else %}
+                        <a href="{{ url_for('admin.articles', page=page_num, status=current_status, search=current_search, category=current_category, author=current_author) }}" class="dash-page-link">{{ page_num }}</a>
+                        {% endif %}
+                    {% else %}
+                        <span class="dash-page-dots">...</span>
+                    {% endif %}
+                {% endfor %}
+            </div>
+            {% if articles.has_next %}
+            <a href="{{ url_for('admin.articles', page=articles.next_num, status=current_status, search=current_search, category=current_category, author=current_author) }}" class="dash-page-btn">
+                Next
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </a>
+            {% endif %}
+        </div>
+        {% endif %}
+
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal-overlay" id="confirm-modal">
+    <div class="modal-box modal-box-confirm">
+        <div class="modal-confirm-icon">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        </div>
+        <h3 class="modal-confirm-title">Delete Article</h3>
+        <p class="modal-confirm-text">This action cannot be undone.</p>
+        <p class="modal-confirm-article" id="confirm-article-name"></p>
+        <div class="modal-confirm-actions">
+            <button onclick="closeConfirmModal()" class="dash-btn dash-btn-outline" type="button">Cancel</button>
+            <form id="delete-form" method="POST" style="display:inline">
+                <button type="submit" class="dash-btn dash-btn-danger">Delete</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function updateBulkBar() {
+    const checked = document.querySelectorAll('.bulk-checkbox:checked').length;
+    document.getElementById('selected-count').textContent = checked;
+    document.getElementById('bulk-bar').style.display = checked > 0 ? 'flex' : 'none';
+}
+
+document.getElementById('bulk-action').addEventListener('change', function() {
+    document.getElementById('bulk-category-select').style.display = this.value === 'category' ? 'inline-block' : 'none';
+});
+
+function deleteArticle(articleId, articleTitle) {
+    document.getElementById('delete-form').action = '/admin/articles/' + articleId + '/delete';
+    document.getElementById('confirm-article-name').textContent = '"' + articleTitle + '"';
+    document.getElementById('confirm-modal').classList.add('active');
+}
+
+function closeConfirmModal() {
+    document.getElementById('confirm-modal').classList.remove('active');
+}
+
+document.getElementById('confirm-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeConfirmModal();
+});
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeConfirmModal();
+});
+</script>
+{% endblock %}
