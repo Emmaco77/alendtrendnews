@@ -200,12 +200,13 @@ Sitemap: {url_for('main.sitemap', _external=True)}
 def sitemap():
     """Generate XML sitemap."""
     from flask import make_response
+    from app.models.article import Article
     
     pages = []
     
     # Homepage
     pages.append({
-        'loc': url_for('main.index', _external=True),
+        'loc': 'https://alendtrendnews.onrender.com/',
         'changefreq': 'hourly',
         'priority': '1.0'
     })
@@ -214,7 +215,7 @@ def sitemap():
     categories = Category.query.filter_by(is_active=True).all()
     for cat in categories:
         pages.append({
-            'loc': url_for('main.category', slug=cat.slug, _external=True),
+            'loc': f'https://alendtrendnews.onrender.com/category/{cat.slug}',
             'changefreq': 'daily',
             'priority': '0.7'
         })
@@ -222,11 +223,14 @@ def sitemap():
     # Articles
     articles = Article.query.filter_by(status='published').all()
     for article in articles:
+        lastmod = ''
+        if article.updated_at:
+            lastmod = article.updated_at.strftime('%Y-%m-%d')
         pages.append({
-            'loc': url_for('main.article', slug=article.slug, _external=True),
+            'loc': f'https://alendtrendnews.onrender.com/article/{article.slug}',
             'changefreq': 'weekly',
             'priority': '0.8',
-            'lastmod': article.updated_at.strftime('%Y-%m-%d') if article.updated_at else ''
+            'lastmod': lastmod
         })
     
     sitemap_xml = render_template('sitemap.xml', pages=pages)
