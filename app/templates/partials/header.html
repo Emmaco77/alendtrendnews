@@ -27,11 +27,12 @@
     <div class="max-w-7xl mx-auto px-4">
         <div class="flex items-center justify-between h-16">
             <!-- Logo -->
-            <a href="{{ url_for('main.index') }}" class="flex items-center gap-2 flex-shrink-0">
-                <div class="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
-                    <span class="text-white font-black text-lg">A</span>
-                </div>
-                <span class="text-xl font-black text-slate-900 tracking-tight">{{ site_name }}</span>
+            <div class="header-logo">
+    <a href="{{ url_for('main.index') }}" class="header-logo-link">
+        <img src="{{ url_for('static', filename='images/logo.jpg') }}" alt="{{ site_name }}" class="header-logo-img">
+    </a>
+</div>
+                
             </a>
             
             <!-- Desktop Nav -->
