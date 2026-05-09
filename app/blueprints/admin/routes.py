@@ -548,7 +548,7 @@ def delete_user(user_id):
 @admin_bp.route('/users/<int:user_id>/avatar', methods=['POST'])
 @login_required
 def upload_avatar(user_id):
-    """Upload avatar for any user (admin) or own avatar."""
+    """Upload avatar to Cloudinary."""
     user = User.query.get_or_404(user_id)
     
     if not current_user.can_manage_users() and current_user.id != user.id:
@@ -567,25 +567,18 @@ def upload_avatar(user_id):
         flash('Invalid file type.', 'error')
         return redirect(request.referrer or url_for('admin.users'))
     
-    ext = file.filename.rsplit('.', 1)[1].lower()
-    unique_name = f'avatar_{user.id}_{uuid.uuid4().hex[:8]}.{ext}'
-    upload_folder = current_app.config['UPLOAD_FOLDER']
-    os.makedirs(upload_folder, exist_ok=True)
+    from app.utils.cloudinary_helper import upload_to_cloudinary
     
-    filepath = os.path.join(upload_folder, unique_name)
-    file.save(filepath)
-    resize_image(filepath)
+    # Upload to Cloudinary
+    try:
+        result = upload_to_cloudinary(file, folder='avatars')
+        user.avatar = result['url']
+        db.session.commit()
+        flash('Avatar updated!', 'success')
+    except Exception as e:
+        print(f"Cloudinary upload error: {e}")
+        flash('Upload failed. Please try again.', 'error')
     
-    # Delete old avatar
-    if user.avatar:
-        old_path = os.path.join(upload_folder, user.avatar.replace('/uploads/', ''))
-        if os.path.exists(old_path):
-            os.remove(old_path)
-    
-    user.avatar = f'/uploads/{unique_name}'
-    db.session.commit()
-    
-    flash('Avatar updated!', 'success')
     return redirect(request.referrer or url_for('admin.users'))
 
 # ===================================================================
@@ -602,7 +595,6 @@ def media_library():
 @admin_bp.route('/media/upload', methods=['POST'])
 @login_required
 def upload_media():
-    """Handle media upload — uses Cloudinary in production, local in dev."""
     if 'file' not in request.files:
         return jsonify({'error': 'No file provided'}), 400
     
@@ -610,21 +602,19 @@ def upload_media():
     if not file.filename or not allowed_file(file.filename):
         return jsonify({'error': 'Invalid file'}), 400
     
-    from app.utils.cloudinary_helper import upload_to_cloudinary
-    
-    # Check if Cloudinary is configured
+    # Try Cloudinary first
     if current_app.config.get('CLOUDINARY_CLOUD_NAME'):
-        # Upload to Cloudinary
+        from app.utils.cloudinary_helper import upload_to_cloudinary
         try:
             result = upload_to_cloudinary(file)
             
             media = Media(
-                filename=result['public_id'] + '.' + result['format'],
+                filename=result['url'],  # Store the full Cloudinary URL
                 original_filename=secure_filename(file.filename),
-                mime_type=f"image/{result['format']}",
-                file_size=result['size'],
-                width=result['width'],
-                height=result['height'],
+                mime_type=f"image/{result.get('format', 'jpg')}",
+                file_size=result.get('size', 0),
+                width=result.get('width'),
+                height=result.get('height'),
                 uploaded_by_id=current_user.id
             )
             db.session.add(media)
@@ -642,59 +632,7 @@ def upload_media():
                 }
             })
         except Exception as e:
-            # Fallback to local upload
-            pass
+            print(f"Cloudinary error: {e}")
+            return jsonify({'error': f'Cloudinary upload failed: {str(e)}'}), 500
     
-    # Local upload (fallback or development)
-    ext = file.filename.rsplit('.', 1)[1].lower() if '.' in file.filename else 'jpg'
-    unique_name = f'{uuid.uuid4().hex}.{ext}'
-    upload_folder = current_app.config['UPLOAD_FOLDER']
-    os.makedirs(upload_folder, exist_ok=True)
-    
-    filepath = os.path.join(upload_folder, unique_name)
-    file.save(filepath)
-    
-    # Resize image
-    mime_type = file.content_type
-    if mime_type and mime_type.startswith('image/'):
-        try:
-            img = PILImage.open(filepath)
-            if img.width > 1200:
-                ratio = 1200 / img.width
-                img = img.resize((1200, int(img.height * ratio)), PILImage.LANCZOS)
-                img.save(filepath, quality=85, optimize=True)
-        except:
-            pass
-    
-    file_size = os.path.getsize(filepath)
-    width = height = None
-    if mime_type and mime_type.startswith('image/'):
-        try:
-            with PILImage.open(filepath) as img:
-                width, height = img.size
-        except:
-            pass
-    
-    media = Media(
-        filename=unique_name,
-        original_filename=secure_filename(file.filename),
-        mime_type=mime_type,
-        file_size=file_size,
-        width=width,
-        height=height,
-        uploaded_by_id=current_user.id
-    )
-    db.session.add(media)
-    db.session.commit()
-    
-    return jsonify({
-        'success': True,
-        'media': {
-            'id': media.id,
-            'url': media.url,
-            'filename': media.filename,
-            'original_filename': media.original_filename,
-            'width': media.width,
-            'height': media.height,
-        }
-    })
+    return jsonify({'error': 'Cloudinary not configured'}), 500
