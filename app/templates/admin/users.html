@@ -85,16 +85,20 @@
                         <td>{{ user.articles.count() }}</td>
                         <td>{{ user.created_at.strftime('%b %d, %Y') }}</td>
                         <td>
-                            <div class="admin-row-actions">
-                                <button onclick="document.getElementById('avatar-upload-{{ user.id }}').click()" class="admin-action-btn" title="Upload Avatar">📷</button>
-                                <form method="POST" action="{{ url_for('admin.upload_avatar', user_id=user.id) }}" enctype="multipart/form-data" style="display:none">
-                                    <input type="file" id="avatar-upload-{{ user.id }}" name="avatar" accept="image/*" onchange="this.form.submit()">
-                                </form>
-                                {% if user.id != current_user.id %}
-                                <button onclick="confirmAction('{{ url_for('admin.delete_user', user_id=user.id) }}', 'Delete {{ user.name }}? All their articles will be reassigned to you.')" class="admin-action-btn admin-action-delete" title="Delete">🗑</button>
-                                {% endif %}
-                            </div>
-                        </td>
+    <div class="admin-row-actions">
+        <button onclick="document.getElementById('avatar-upload-{{ user.id }}').click()" class="admin-action-btn" title="Upload Avatar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </button>
+        <form method="POST" action="{{ url_for('admin.upload_avatar', user_id=user.id) }}" enctype="multipart/form-data" style="display:none">
+            <input type="file" id="avatar-upload-{{ user.id }}" name="avatar" accept="image/*" onchange="this.form.submit()">
+        </form>
+        {% if user.id != current_user.id %}
+        <button onclick="confirmAction('{{ url_for('admin.delete_user', user_id=user.id) }}', 'Delete {{ user.name }}? All their articles will be reassigned to you.')" class="admin-action-btn admin-action-delete" title="Delete">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+        </button>
+        {% endif %}
+    </div>
+</td>
                     </tr>
                     {% else %}
                     <tr>
