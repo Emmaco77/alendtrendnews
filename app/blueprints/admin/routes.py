@@ -636,3 +636,99 @@ def upload_media():
             return jsonify({'error': f'Cloudinary upload failed: {str(e)}'}), 500
     
     return jsonify({'error': 'Cloudinary not configured'}), 500
+
+# ===================================================================
+# CATEGORIES
+# ===================================================================
+
+@admin_bp.route('/categories')
+@login_required
+@admin_required
+def manage_categories():
+    """Manage categories page."""
+    categories = Category.query.order_by(Category.sort_order, Category.name).all()
+    return render_template('admin/categories.html', categories=categories)
+
+
+@admin_bp.route('/categories/add', methods=['POST'])
+@login_required
+@admin_required
+def add_category():
+    """Add a new category."""
+    name = request.form.get('name', '').strip()
+    slug = request.form.get('slug', '').strip()
+    description = request.form.get('description', '').strip()
+    color = request.form.get('color', '#2563EB').strip()
+    
+    if not name:
+        flash('Category name is required.', 'error')
+        return redirect(url_for('admin.manage_categories'))
+    
+    if not slug:
+        slug = slugify(name, max_length=100)
+    
+    if Category.query.filter_by(slug=slug).first():
+        flash('A category with this slug already exists.', 'error')
+        return redirect(url_for('admin.manage_categories'))
+    
+    category = Category(
+        name=name,
+        slug=slug,
+        description=description,
+        color=color,
+        is_active=True
+    )
+    db.session.add(category)
+    db.session.commit()
+    
+    log_activity(current_user.id, 'created', 'category', category.id, f'Created category: {category.name}')
+    flash(f'Category "{category.name}" added!', 'success')
+    return redirect(url_for('admin.manage_categories'))
+
+
+@admin_bp.route('/categories/<int:category_id>/edit', methods=['POST'])
+@login_required
+@admin_required
+def edit_category(category_id):
+    """Edit an existing category."""
+    category = Category.query.get_or_404(category_id)
+    
+    category.name = request.form.get('name', category.name).strip()
+    new_slug = request.form.get('slug', category.slug).strip()
+    
+    if new_slug and new_slug != category.slug:
+        if Category.query.filter_by(slug=new_slug).first():
+            flash('Slug already in use.', 'error')
+            return redirect(url_for('admin.manage_categories'))
+        category.slug = new_slug
+    
+    category.description = request.form.get('description', '').strip()
+    category.color = request.form.get('color', category.color).strip()
+    category.is_active = request.form.get('is_active') == 'on'
+    category.sort_order = request.form.get('sort_order', category.sort_order, type=int)
+    
+    db.session.commit()
+    log_activity(current_user.id, 'edited', 'category', category.id, f'Edited category: {category.name}')
+    flash(f'Category "{category.name}" updated!', 'success')
+    return redirect(url_for('admin.manage_categories'))
+
+
+@admin_bp.route('/categories/<int:category_id>/delete', methods=['POST'])
+@login_required
+@admin_required
+def delete_category(category_id):
+    """Delete a category."""
+    category = Category.query.get_or_404(category_id)
+    
+    # Check if category has articles
+    article_count = Article.query.filter_by(category_id=category_id).count()
+    if article_count > 0:
+        flash(f'Cannot delete "{category.name}" — it has {article_count} articles. Reassign them first.', 'error')
+        return redirect(url_for('admin.manage_categories'))
+    
+    name = category.name
+    db.session.delete(category)
+    db.session.commit()
+    log_activity(current_user.id, 'deleted', 'category', category.id, f'Deleted category: {name}')
+    flash(f'Category "{name}" deleted.', 'info')
+    return redirect(url_for('admin.manage_categories'))
