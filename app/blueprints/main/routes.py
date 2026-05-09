@@ -189,9 +189,9 @@ def category(slug):
 def robots():
     """Robots.txt file."""
     from flask import make_response
-    robots_txt = f"""User-agent: *
+    robots_txt = """User-agent: *
 Allow: /
-Sitemap: {url_for('main.sitemap', _external=True)}
+Sitemap: https://alendtrendnews.onrender.com/sitemap.xml
 """
     response = make_response(robots_txt)
     response.headers['Content-Type'] = 'text/plain'
