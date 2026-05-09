@@ -185,7 +185,54 @@ def category(slug):
         has_more=has_more,
         total=total
     )
-
+@main_bp.route('/robots.txt')
+def robots():
+    """Robots.txt file."""
+    from flask import make_response
+    robots_txt = f"""User-agent: *
+Allow: /
+Sitemap: {url_for('main.sitemap', _external=True)}
+"""
+    response = make_response(robots_txt)
+    response.headers['Content-Type'] = 'text/plain'
+    return response
+@main_bp.route('/sitemap.xml')
+def sitemap():
+    """Generate XML sitemap."""
+    from flask import make_response
+    
+    pages = []
+    
+    # Homepage
+    pages.append({
+        'loc': url_for('main.index', _external=True),
+        'changefreq': 'hourly',
+        'priority': '1.0'
+    })
+    
+    # Categories
+    categories = Category.query.filter_by(is_active=True).all()
+    for cat in categories:
+        pages.append({
+            'loc': url_for('main.category', slug=cat.slug, _external=True),
+            'changefreq': 'daily',
+            'priority': '0.7'
+        })
+    
+    # Articles
+    articles = Article.query.filter_by(status='published').all()
+    for article in articles:
+        pages.append({
+            'loc': url_for('main.article', slug=article.slug, _external=True),
+            'changefreq': 'weekly',
+            'priority': '0.8',
+            'lastmod': article.updated_at.strftime('%Y-%m-%d') if article.updated_at else ''
+        })
+    
+    sitemap_xml = render_template('sitemap.xml', pages=pages)
+    response = make_response(sitemap_xml)
+    response.headers['Content-Type'] = 'application/xml'
+    return response
 @main_bp.route('/search')
 def search():
     """Search results page."""
