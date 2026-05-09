@@ -43,3 +43,12 @@ class Media(db.Model):
     
     def __repr__(self):
         return f'<Media {self.filename}>'
+    @property
+    def url(self):
+        """Return the full URL for the media file."""
+        if self.filename and ('cloudinary' in self.filename or self.filename.startswith('http')):
+            # Cloudinary URL — return as stored
+            return self.filename
+        # Local file
+        from flask import current_app
+        return f'/uploads/{self.filename}'
