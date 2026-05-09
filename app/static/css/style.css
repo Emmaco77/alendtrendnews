@@ -710,6 +710,7 @@ img {
     align-items: center;
     gap: 0.5rem;
     flex-shrink: 0;
+    margin-left: 1rem;
 }
 
 .header-logo-icon {
@@ -8222,7 +8223,6 @@ img {
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    margin-bottom: 2rem;
     text-decoration: none;
 }
 
@@ -8406,14 +8406,7 @@ img {
 }
 
 /* Footer */
-.auth-footer-text {
-    text-align: center;
-    font-size: 0.8125rem;
-    color: #94A3B8;
-    margin-top: 1.25rem;
-    padding-top: 1.25rem;
-    border-top: 1px solid #F1F5F9;
-}
+
 
 .auth-footer-text a {
     color: #2563EB;
@@ -8423,4 +8416,19 @@ img {
 
 .auth-footer-text a:hover {
     text-decoration: underline;
+}
+.header-logo-img {
+    height: 63px;
+    width: auto;
+}
+
+.auth-brand-logo {
+    height: 90px;
+    width: auto;
+    
+}
+
+.footer-brand-logo {
+    height: 80px;
+    width: auto;
 }
