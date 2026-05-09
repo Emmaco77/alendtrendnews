@@ -1,0 +1,54 @@
+{% block seo %}
+<meta name="description" content="{{ article.get_excerpt(160) }}">
+<meta name="author" content="{{ article.author.name }}">
+
+<!-- Open Graph -->
+<meta property="og:title" content="{{ article.title }}">
+<meta property="og:description" content="{{ article.get_excerpt(200) }}">
+<meta property="og:type" content="article">
+<meta property="og:url" content="{{ request.url }}">
+{% if article.featured_image %}
+<meta property="og:image" content="{{ article.featured_image }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+{% endif %}
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="article:published_time" content="{{ article.published_at.isoformat() if article.published_at else '' }}">
+<meta property="article:author" content="{{ article.author.name }}">
+{% if article.category %}
+<meta property="article:section" content="{{ article.category.name }}">
+{% endif %}
+
+<!-- Twitter Card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ article.title }}">
+<meta name="twitter:description" content="{{ article.get_excerpt(200) }}">
+{% if article.featured_image %}
+<meta name="twitter:image" content="{{ article.featured_image }}">
+{% endif %}
+
+<!-- Structured Data (JSON-LD) -->
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "NewsArticle",
+    "headline": "{{ article.title | e }}",
+    "description": "{{ article.get_excerpt(200) | e }}",
+    "image": "{{ article.featured_image if article.featured_image else '' }}",
+    "datePublished": "{{ article.published_at.isoformat() if article.published_at else '' }}",
+    "dateModified": "{{ article.updated_at.isoformat() if article.updated_at else '' }}",
+    "author": {
+        "@type": "Person",
+        "name": "{{ article.author.name | e }}"
+    },
+    "publisher": {
+        "@type": "Organization",
+        "name": "{{ site_name }}"
+    },
+    "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "{{ request.url }}"
+    }
+}
+</script>
+{% endblock %}
