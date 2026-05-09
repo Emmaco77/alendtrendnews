@@ -6,10 +6,9 @@
     <div class="auth-card-new">
         
         <!-- Brand -->
-        <a href="{{ url_for('main.index') }}" class="auth-brand">
-            <div class="auth-brand-icon">A</div>
-            <span class="auth-brand-text">AlendtrendNews</span>
-        </a>
+        <div class="auth-brand">
+    <img src="{{ url_for('static', filename='images/logo.jpg') }}" alt="{{ site_name }}" class="auth-brand-logo">
+</div>
         
         <h1 class="auth-heading">Welcome back</h1>
         <p class="auth-subtitle">Sign in to your account</p>
