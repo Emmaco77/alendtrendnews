@@ -65,7 +65,32 @@
         </div>
         {% endif %}
     {% endwith %}
-    
+    <!-- Advertisement Rotation -->
+{% set header_ads = get_active_ads('header') %}
+{% if header_ads %}
+<div class="ad-wrapper" id="ad-header">
+    <div class="ad-slides-container">
+        {% for ad in header_ads %}
+        <a href="{{ url_for('admin.ad_click', ad_id=ad.id) }}" 
+           target="_blank" rel="nofollow sponsored" 
+           class="ad-slide-link {% if loop.first %}active{% endif %}" 
+           data-index="{{ loop.index0 }}">
+            <img src="{{ ad.image_url }}" alt="{{ ad.title }}" loading="lazy">
+        </a>
+        {% endfor %}
+    </div>
+    {% if header_ads|length > 1 %}
+    <div class="ad-nav-dots">
+        {% for ad in header_ads %}
+       <button class="ad-nav-dot {% if loop.first %}active{% endif %}" 
+        data-index="{{ loop.index0 }}"
+        aria-label="Ad {{ loop.index }}"></button>
+        {% endfor %}
+    </div>
+    {% endif %}
+    <span class="ad-tag">Ad</span>
+</div>
+{% endif %}
     <!-- Main Content -->
     <main class="flex-1">
         {% block content %}{% endblock %}
@@ -89,5 +114,86 @@
             });
         }, 5000);
     </script>
+        <!-- Auto-dismiss flash messages -->
+    <script>
+        setTimeout(() => {
+            document.querySelectorAll('.flash-message').forEach(el => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateX(100%)';
+                el.style.transition = 'all 0.3s ease';
+                setTimeout(() => el.remove(), 300);
+            });
+        }, 5000);
+    </script>
+
+    <!-- Ad Rotation Script -->
+    <script>
+    (function() {
+        const rotators = {};
+        
+        document.querySelectorAll('.ad-wrapper').forEach(wrapper => {
+            const wrapperId = wrapper.id;
+            const slides = wrapper.querySelectorAll('.ad-slide-link');
+            const dots = wrapper.querySelectorAll('.ad-nav-dot');
+            const total = slides.length;
+            
+            if (total <= 1) return;
+            
+            let currentIndex = 0;
+            let adTimer = null;
+            let isPaused = false;
+            
+            function updateDots(index) {
+                dots.forEach((dot, i) => {
+                    dot.classList.toggle('active', i === index);
+                });
+            }
+            
+            function goToSlide(index) {
+                slides[currentIndex].classList.remove('active');
+                currentIndex = index;
+                slides[currentIndex].classList.add('active');
+                updateDots(currentIndex);
+            }
+            
+            function nextSlide() {
+                if (isPaused) return;
+                goToSlide((currentIndex + 1) % total);
+            }
+            
+            function startRotation() {
+                stopRotation();
+                adTimer = setInterval(nextSlide, 4000);
+            }
+            
+            function stopRotation() {
+                if (adTimer) {
+                    clearInterval(adTimer);
+                    adTimer = null;
+                }
+            }
+            
+            wrapper.addEventListener('mouseenter', () => { isPaused = true; });
+            wrapper.addEventListener('mouseleave', () => { isPaused = false; });
+            
+            rotators[wrapperId] = {
+                goToSlide: function(index) {
+                    stopRotation();
+                    goToSlide(index);
+                    startRotation();
+                }
+            };
+            
+            dots.forEach((dot, i) => {
+                dot.addEventListener('click', function() {
+                    rotators[wrapperId].goToSlide(i);
+                });
+            });
+            
+            startRotation();
+        });
+    })();
+    </script>
+
 </body>
 </html>
