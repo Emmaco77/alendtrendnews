@@ -8432,3 +8432,275 @@ img {
     height: 80px;
     width: auto;
 }
+/* ============================================
+   ADVERTISEMENTS
+   ============================================ */
+
+.ad-container {
+    position: relative;
+    overflow: hidden;
+    background: #F8FAFC;
+    margin: 0 auto;
+    max-width: 1280px;
+}
+
+.ad-header {
+    margin-top: 1rem;
+    margin-bottom: 0;
+    border-radius: 0;
+}
+
+.ad-slides {
+    position: relative;
+}
+
+.ad-slide {
+    display: none;
+    width: 100%;
+}
+
+.ad-slide.active {
+    display: block;
+    animation: adFadeIn 0.5s ease;
+}
+
+.ad-slide img {
+    width: 100%;
+    max-height: 200px;
+    object-fit: cover;
+    display: block;
+}
+
+.ad-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+}
+
+.ad-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: none;
+    background: #CBD5E1;
+    cursor: pointer;
+    padding: 0;
+    transition: all 0.3s ease;
+}
+
+.ad-dot.active {
+    background: #DC2626;
+    width: 24px;
+    border-radius: 4px;
+}
+
+.ad-label {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    background: rgba(0,0,0,0.6);
+    color: #FFF;
+    font-size: 0.625rem;
+    font-weight: 600;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+@keyframes adFadeIn {
+    from { opacity: 0; transform: scale(0.98); }
+    to { opacity: 1; transform: scale(1); }
+}
+/* ============================================
+   ADVERTISEMENT ROTATOR
+   ============================================ */
+
+.ad-wrapper {
+    position: relative;
+    overflow: hidden;
+    background: #F1F5F9;
+    max-width: 1280px;
+    margin: 1.5rem auto 0;
+    border-radius: 0;
+}
+
+.ad-slides-container {
+    position: relative;
+    width: 100%;
+}
+
+.ad-slide-link {
+    display: none;
+    width: 100%;
+    cursor: pointer;
+}
+
+.ad-slide-link.active {
+    display: block;
+    animation: adFade 0.6s ease;
+}
+
+.ad-slide-link img {
+    width: 100%;
+    max-height: 180px;
+    object-fit: cover;
+    display: block;
+}
+
+/* Navigation Dots */
+.ad-nav-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.625rem;
+    background: #FFF;
+}
+
+.ad-nav-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: none;
+    background: #CBD5E1;
+    cursor: pointer;
+    padding: 0;
+    transition: all 0.3s ease;
+}
+
+.ad-nav-dot.active {
+    background: #DC2626;
+    width: 26px;
+    border-radius: 4px;
+}
+
+.ad-nav-dot:hover {
+    background: #94A3B8;
+}
+
+/* Ad Tag */
+.ad-tag {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    background: rgba(0,0,0,0.55);
+    color: #FFF;
+    font-size: 0.625rem;
+    font-weight: 600;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    pointer-events: none;
+    z-index: 2;
+}
+
+/* Animation */
+@keyframes adFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+/* ============================================
+   ADVERTISEMENT ROTATOR — Flexible Sizing
+   ============================================ */
+
+.ad-wrapper {
+    position: relative;
+    overflow: hidden;
+    background: #F8FAFC;
+    max-width: 1280px;
+    margin: 1.5rem auto 0;
+    border-radius: 0;
+}
+
+.ad-slides-container {
+    position: relative;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #F1F5F9;
+    min-height: 60px;
+    max-height: 400px;
+}
+
+.ad-slide-link {
+    display: none;
+    width: 100%;
+    text-align: center;
+    cursor: pointer;
+}
+
+.ad-slide-link.active {
+    display: block;
+    animation: adFade 0.6s ease;
+}
+
+.ad-slide-link img {
+    max-width: 100%;
+    max-height: 250px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    display: inline-block;
+}
+
+/* Header ad — shorter */
+#ad-header .ad-slide-link img,
+#ad-sections .ad-slide-link img {
+    max-height: 120px;
+}
+
+/* Inline / Bottom ads — taller allowed */
+#ad-inline .ad-slide-link img,
+#ad-bottom .ad-slide-link img {
+    max-height: 300px;
+}
+
+/* Navigation Dots */
+.ad-nav-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    background: #FFF;
+}
+
+.ad-nav-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: none;
+    background: #CBD5E1;
+    cursor: pointer;
+    padding: 0;
+    transition: all 0.3s ease;
+}
+
+.ad-nav-dot.active {
+    background: #DC2626;
+    width: 26px;
+    border-radius: 4px;
+}
+
+/* Ad Tag */
+.ad-tag {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    background: rgba(0,0,0,0.55);
+    color: #FFF;
+    font-size: 0.625rem;
+    font-weight: 600;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    z-index: 2;
+}
+
+@keyframes adFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
