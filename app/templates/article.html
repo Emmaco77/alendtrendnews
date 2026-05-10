@@ -1,6 +1,12 @@
 {% extends 'base.html' %}
 {% include 'partials/article_seo.html' %}
 
+{% block extra_head %}
+{% if article.featured_image %}
+<link rel="apple-touch-icon" sizes="180x180" href="{{ article.featured_image }}">
+{% endif %}
+{% endblock %}
+
 {% block title %}{{ article.title }}{% endblock %}
 
 {% block content %}
