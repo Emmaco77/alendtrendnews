@@ -10,6 +10,7 @@ from app.models.category import Category
 from app.models.media import Media
 from app.models.user import User
 from app.models.revision import ArticleRevision
+from app.models.ad import Advertisement
 from app.models.comment import Comment
 from app.models.like import ArticleLike
 from app.models.bookmark import Bookmark
@@ -636,7 +637,6 @@ def upload_media():
             return jsonify({'error': f'Cloudinary upload failed: {str(e)}'}), 500
     
     return jsonify({'error': 'Cloudinary not configured'}), 500
-
 # ===================================================================
 # CATEGORIES
 # ===================================================================
@@ -732,3 +732,79 @@ def delete_category(category_id):
     log_activity(current_user.id, 'deleted', 'category', category.id, f'Deleted category: {name}')
     flash(f'Category "{name}" deleted.', 'info')
     return redirect(url_for('admin.manage_categories'))
+# ===================================================================
+# ADVERTISEMENTS
+# ===================================================================
+
+@admin_bp.route('/ads')
+@login_required
+@admin_required
+def manage_ads():
+    """Manage advertisements."""
+    ads = Advertisement.query.order_by(Advertisement.created_at.desc()).all()
+    return render_template('admin/ads.html', ads=ads)
+
+
+@admin_bp.route('/ads/add', methods=['POST'])
+@login_required
+@admin_required
+def add_ad():
+    """Add a new advertisement."""
+    title = request.form.get('title', '').strip()
+    image_url = request.form.get('image_url', '').strip()
+    link_url = request.form.get('link_url', '').strip()
+    position = request.form.get('position', 'header')
+    priority = request.form.get('priority', 0, type=int)
+    
+    if not title or not image_url or not link_url:
+        flash('Title, image, and link are required.', 'error')
+        return redirect(url_for('admin.manage_ads'))
+    
+    ad = Advertisement(
+        title=title,
+        image_url=image_url,
+        link_url=link_url,
+        position=position,
+        priority=priority,
+        is_active=True
+    )
+    db.session.add(ad)
+    db.session.commit()
+    
+    flash(f'Ad "{title}" added!', 'success')
+    return redirect(url_for('admin.manage_ads'))
+
+
+@admin_bp.route('/ads/<int:ad_id>/toggle', methods=['POST'])
+@login_required
+@admin_required
+def toggle_ad(ad_id):
+    """Pause or activate an ad."""
+    ad = Advertisement.query.get_or_404(ad_id)
+    ad.is_active = not ad.is_active
+    db.session.commit()
+    status = 'activated' if ad.is_active else 'paused'
+    flash(f'Ad "{ad.title}" {status}.', 'info')
+    return redirect(url_for('admin.manage_ads'))
+
+
+@admin_bp.route('/ads/<int:ad_id>/delete', methods=['POST'])
+@login_required
+@admin_required
+def delete_ad(ad_id):
+    """Delete an advertisement."""
+    ad = Advertisement.query.get_or_404(ad_id)
+    title = ad.title
+    db.session.delete(ad)
+    db.session.commit()
+    flash(f'Ad "{title}" deleted.', 'info')
+    return redirect(url_for('admin.manage_ads'))
+
+
+@admin_bp.route('/ads/<int:ad_id>/click')
+def ad_click(ad_id):
+    """Track ad click and redirect."""
+    ad = Advertisement.query.get_or_404(ad_id)
+    ad.increment_clicks()
+    db.session.commit()
+    return redirect(ad.link_url)
