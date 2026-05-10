@@ -163,7 +163,7 @@
             </div>
         </section>
         {% endif %}
-
+        
         <!-- ========== MORE STORIES ========== -->
         {% if more_stories %}
         <section class="section-block section-alt fade-in">
@@ -189,6 +189,26 @@
             </div>
         </section>
         {% endif %}
+        {% set section_ads = get_active_ads('between_sections') %}
+{% if section_ads %}
+<div class="ad-wrapper" id="ad-sections">
+    <div class="ad-slides-container">
+        {% for ad in section_ads %}
+        <a href="{{ url_for('admin.ad_click', ad_id=ad.id) }}" target="_blank" rel="nofollow sponsored" class="ad-slide-link {% if loop.first %}active{% endif %}" data-index="{{ loop.index0 }}">
+            <img src="{{ ad.image_url }}" alt="{{ ad.title }}" loading="lazy">
+        </a>
+        {% endfor %}
+    </div>
+    {% if section_ads|length > 1 %}
+    <div class="ad-nav-dots">
+        {% for ad in section_ads %}
+        <button class="ad-nav-dot {% if loop.first %}active{% endif %}" data-index="{{ loop.index0 }}" onclick="goToAdSlide('ad-sections', {{ loop.index0 }})"></button>
+        {% endfor %}
+    </div>
+    {% endif %}
+    <span class="ad-tag">Ad</span>
+</div>
+{% endif %}
 
         <!-- ========== CATEGORY SECTIONS ========== -->
         {% for section in category_sections %}
