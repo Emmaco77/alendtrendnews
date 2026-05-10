@@ -1,0 +1,170 @@
+{% extends 'base.html' %}
+
+{% block title %}Advertisements{% endblock %}
+
+{% block content %}
+<div class="admin-layout">
+    <div class="admin-container">
+
+        <!-- Header -->
+        <div class="admin-page-header">
+            <div>
+                <h1 class="admin-page-title">Advertisements</h1>
+                <p class="admin-page-subtitle">{{ ads|length }} total</p>
+            </div>
+            <button onclick="openAdModal()" class="admin-btn admin-btn-blue">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Add Advertisement
+            </button>
+        </div>
+
+        <!-- Ads Table -->
+        <div class="admin-panel">
+            {% if ads %}
+            <div class="admin-table-wrapper">
+                <table class="admin-data-table">
+                    <thead>
+                        <tr>
+                            <th>Preview</th>
+                            <th>Title</th>
+                            <th>Position</th>
+                            <th>Status</th>
+                            <th>Views</th>
+                            <th>Clicks</th>
+                            <th>Priority</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ad in ads %}
+                        <tr>
+                            <td>
+                                <div class="admin-article-thumb">
+                                    <img src="{{ ad.image_url }}" alt="{{ ad.title }}">
+                                </div>
+                            </td>
+                            <td><span class="admin-user-name-text">{{ ad.title }}</span></td>
+                            <td><span style="font-size:0.75rem;color:#64748B;">{{ ad.position }}</span></td>
+                            <td>
+                                {% if ad.is_active %}
+                                <span class="admin-status-badge admin-status-published">Active</span>
+                                {% else %}
+                                <span class="admin-status-badge admin-status-draft">Paused</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ ad.views or 0 }}</td>
+                            <td>{{ ad.clicks or 0 }}</td>
+                            <td>{{ ad.priority }}</td>
+                            <td>
+                                <div class="admin-row-actions">
+                                    <form method="POST" action="{{ url_for('admin.toggle_ad', ad_id=ad.id) }}" style="display:inline;">
+                                        <button class="admin-action-btn" title="{% if ad.is_active %}Pause{% else %}Activate{% endif %}">
+                                            {% if ad.is_active %}
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                                            {% else %}
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                                            {% endif %}
+                                        </button>
+                                    </form>
+                                    <button onclick="confirmAction('{{ url_for('admin.delete_ad', ad_id=ad.id) }}', 'Delete ad &quot;{{ ad.title }}&quot;?')" class="admin-action-btn admin-action-delete" title="Delete">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="dash-empty-state">
+                <p class="dash-empty-title">No advertisements yet</p>
+                <p class="dash-empty-desc">Add your first ad to start displaying on your site.</p>
+            </div>
+            {% endif %}
+        </div>
+
+    </div>
+</div>
+
+<!-- Add Ad Modal -->
+<div class="modal-overlay" id="ad-modal">
+    <div class="modal-box">
+        <button class="modal-close" onclick="closeAdModal()">&times;</button>
+        <h2 class="modal-title">Add Advertisement</h2>
+        <form method="POST" action="{{ url_for('admin.add_ad') }}" class="modal-form">
+            <div class="auth-field">
+                <label>Title (internal use)</label>
+                <input type="text" name="title" placeholder="e.g., January Sale Banner" required class="modal-input">
+            </div>
+            <div class="auth-field">
+                <label>Image URL</label>
+                <input type="text" name="image_url" id="ad-image-url" placeholder="Paste Cloudinary URL or upload below" required class="modal-input">
+                <button type="button" onclick="document.getElementById('ad-upload').click()" class="admin-btn admin-btn-ghost" style="margin-top:0.5rem;font-size:0.75rem;">Upload Image</button>
+                <input type="file" id="ad-upload" accept="image/*" class="editor-hidden-input" onchange="uploadAdImage(this)">
+            </div>
+            <div class="auth-field">
+                <label>Link URL (where clicking goes)</label>
+                <input type="url" name="link_url" placeholder="https://example.com" required class="modal-input">
+            </div>
+            <div class="auth-field">
+                <label>Position</label>
+                <select name="position" class="modal-input">
+                    <option value="header">Header (below nav)</option>
+                    <option value="between_sections">Between homepage sections</option>
+                    <option value="article_inline">Inside article body</option>
+                    <option value="article_bottom">Bottom of article</option>
+                </select>
+            </div>
+            <div class="auth-field">
+                <label>Priority (higher = shown first)</label>
+                <input type="number" name="priority" value="0" class="modal-input">
+            </div>
+            <button type="submit" class="modal-submit">Add Advertisement</button>
+        </form>
+    </div>
+</div>
+
+<!-- Confirm Modal -->
+<div class="modal-overlay" id="confirm-modal">
+    <div class="modal-box modal-box-sm">
+        <p id="confirm-message" class="modal-confirm-text"></p>
+        <div class="modal-confirm-actions">
+            <button onclick="closeConfirmModal()" class="admin-btn admin-btn-ghost">Cancel</button>
+            <form id="confirm-form" method="POST">
+                <button type="submit" class="admin-btn admin-btn-primary">Confirm</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function openAdModal() { document.getElementById('ad-modal').classList.add('active'); }
+function closeAdModal() { document.getElementById('ad-modal').classList.remove('active'); }
+
+function uploadAdImage(input) {
+    if (!input.files[0]) return;
+    const fd = new FormData();
+    fd.append('file', input.files[0]);
+    fetch('/admin/media/upload', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(d => {
+            if (d.success) {
+                document.getElementById('ad-image-url').value = d.media.url;
+            } else {
+                alert('Upload failed');
+            }
+        });
+}
+
+function confirmAction(url, message) {
+    document.getElementById('confirm-message').textContent = message;
+    document.getElementById('confirm-form').action = url;
+    document.getElementById('confirm-modal').classList.add('active');
+}
+function closeConfirmModal() { document.getElementById('confirm-modal').classList.remove('active'); }
+document.querySelectorAll('.modal-overlay').forEach(m => {
+    m.addEventListener('click', function(e) { if(e.target === this) this.classList.remove('active'); });
+});
+</script>
+{% endblock %}
