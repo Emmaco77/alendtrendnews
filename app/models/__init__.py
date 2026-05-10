@@ -8,8 +8,9 @@ from app.models.bookmark import Bookmark
 from app.models.comment import Comment
 from app.models.view import ArticleView
 from app.models.activity import ActivityLog
+from app.models.ad import Advertisement
 
 __all__ = [
     'User', 'Category', 'Article', 'Media', 'ArticleRevision',
-    'ArticleLike', 'Bookmark', 'Comment', 'ArticleView', 'ActivityLog'
+    'ArticleLike', 'Bookmark', 'Comment', 'ArticleView', 'ActivityLog', 'Advertisement'
 ]
