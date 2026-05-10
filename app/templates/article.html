@@ -135,18 +135,42 @@
     <div class="story-pullquote"><p>{{ block.content }}</p></div>
 
     {% elif block.type == 'list' %}
-{% set list_items = block.get('items', []) %}
-{% if list_items is iterable and list_items is not string %}
-<ul class="story-list">
-    {% for item in list_items %}
-    {% if item is string %}<li>{{ item | safe }}</li>{% endif %}
-    {% endfor %}
-</ul>
-{% endif %}
+    {% set list_items = block.get('items', []) %}
+    {% if list_items is iterable and list_items is not string %}
+    <ul class="story-list">
+        {% for item in list_items %}
+        {% if item is string %}<li>{{ item | safe }}</li>{% endif %}
+        {% endfor %}
+    </ul>
+    {% endif %}
 
     {% endif %}
 
-    <!-- Insert Recommended Story after the 4th block -->
+    <!-- Inline Ad after 3rd block (OUTSIDE any block type) -->
+    {% if loop.index == 3 %}
+    {% set inline_ads = get_active_ads('article_inline') %}
+    {% if inline_ads %}
+    <div class="ad-wrapper" id="ad-inline">
+        <div class="ad-slides-container">
+            {% for ad in inline_ads %}
+            <a href="{{ url_for('admin.ad_click', ad_id=ad.id) }}" target="_blank" rel="nofollow sponsored" class="ad-slide-link {% if loop.first %}active{% endif %}">
+                <img src="{{ ad.image_url }}" alt="{{ ad.title }}" loading="lazy">
+            </a>
+            {% endfor %}
+        </div>
+        {% if inline_ads|length > 1 %}
+        <div class="ad-nav-dots">
+            {% for ad in inline_ads %}
+            <button class="ad-nav-dot {% if loop.first %}active{% endif %}" aria-label="Ad {{ loop.index }}"></button>
+            {% endfor %}
+        </div>
+        {% endif %}
+        <span class="ad-tag">Ad</span>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    <!-- Recommended Story after 4th block -->
     {% if loop.index == 4 and not related_inserted and related %}
     {% set related_inserted = true %}
     <div class="story-related">
@@ -170,6 +194,7 @@
     {% endif %}
 
 {% endfor %}
+
     </div>
 
     <!-- Action Bar (Like + Save) -->
@@ -240,7 +265,26 @@
         </a>
         {% endif %}
     </nav>
-
+    {% set bottom_ads = get_active_ads('article_bottom') %}
+{% if bottom_ads %}
+<div class="ad-wrapper" id="ad-bottom">
+    <div class="ad-slides-container">
+        {% for ad in bottom_ads %}
+        <a href="{{ url_for('admin.ad_click', ad_id=ad.id) }}" target="_blank" rel="nofollow sponsored" class="ad-slide-link {% if loop.first %}active{% endif %}">
+            <img src="{{ ad.image_url }}" alt="{{ ad.title }}" loading="lazy">
+        </a>
+        {% endfor %}
+    </div>
+    {% if bottom_ads|length > 1 %}
+    <div class="ad-nav-dots">
+        {% for ad in bottom_ads %}
+        <button class="ad-nav-dot {% if loop.first %}active{% endif %}" onclick="goToAdSlide('ad-bottom', {{ loop.index0 }})"></button>
+        {% endfor %}
+    </div>
+    {% endif %}
+    <span class="ad-tag">Ad</span>
+</div>
+{% endif %}
     <!-- More to Read -->
     {% set more_stories = article.get_related_stories() %}
     {% if more_stories %}
