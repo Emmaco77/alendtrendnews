@@ -75,6 +75,15 @@ def create_app(config_name=None):
     app.register_blueprint(live_bp, url_prefix='/live')
     app.register_blueprint(account_bp, url_prefix='/account')
     
+    @app.context_processor
+    def inject_ads():
+        def get_active_ads(position):
+            from app.models.ad import Advertisement
+            return Advertisement.query.filter_by(
+                position=position,
+                is_active=True
+                ).order_by(Advertisement.priority.desc()).limit(3).all()
+        return {'get_active_ads': get_active_ads}
     # Context processors — global template variables
     @app.context_processor
     def inject_globals():
