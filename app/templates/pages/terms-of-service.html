@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Terms of Service{% endblock %}
+{% block content %}
+<div class="page-prose">
+    <h1>Terms of Service</h1>
+    <p class="page-updated">Last updated: October 22, 2026</p>
+
+    <p>These Terms govern your use of alendtrendnews.com (the "Site"), operated by AlendTrendNews. By accessing the Site, you agree to these Terms.</p>
+
+    <h2>Use of the Site</h2>
+    <p>You may read, share and link to our stories for personal, non-commercial use. You must not misuse the Site, attempt to gain unauthorised access to it, interfere with its operation, or use automated tools to scrape content at scale.</p>
+
+    <h2>Our content</h2>
+    <p>Stories, images and other materials published on the Site are protected by copyright and remain the property of AlendTrendNews or the credited rights holder. You may quote short excerpts with clear attribution and a link back to the original story. Full republication requires our written permission.</p>
+
+    <h2>Accuracy</h2>
+    <p>We work to publish accurate, verified news, but we do not warrant that every story is complete or error-free. Our <a href="{{ url_for('main.corrections') }}">Corrections page</a> explains how we handle mistakes, and our <a href="{{ url_for('main.editorial_policy') }}">Editorial Policy</a> explains how we report.</p>
+
+    <h2>Accounts and comments</h2>
+    <p>You are responsible for activity under your account. Comments must be lawful and respectful; we may moderate, edit or remove comments and suspend accounts that abuse the service. Comments are the views of their authors, not of AlendTrendNews.</p>
+
+    <h2>External links</h2>
+    <p>The Site links to external websites we do not control. We are not responsible for their content or practices.</p>
+
+    <h2>Advertising</h2>
+    <p>The Site carries advertising, clearly distinguished from editorial content. The presence of an advertisement is not an endorsement by AlendTrendNews.</p>
+
+    <h2>Liability</h2>
+    <p>The Site is provided "as is". To the fullest extent permitted by law, we exclude liability for indirect or consequential loss arising from use of the Site.</p>
+
+    <h2>Changes</h2>
+    <p>We may update these Terms from time to time; the version on this page applies from the date shown above.</p>
+
+    <h2>Contact</h2>
+    <p><a href="mailto:alendtrend@gmail.com">alendtrend@gmail.com</a> &middot; <a href="{{ url_for('main.contact') }}">Contact page</a></p>
+</div>
+{% endblock %}

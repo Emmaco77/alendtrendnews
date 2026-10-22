@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block title %}Privacy Policy{% endblock %}
+{% block content %}
+<div class="page-prose">
+    <h1>Privacy Policy</h1>
+    <p class="page-updated">Last updated: October 22, 2026</p>
+
+    <p>AlendTrendNews ("we", "us", "our") operates the website alendtrendnews.com (the "Site"). This Privacy Policy explains what information we collect when you visit the Site, how we use it, and the choices you have. By using the Site, you agree to the practices described here.</p>
+
+    <h2>Information we collect</h2>
+    <p>When you read our stories, we record basic technical information such as the pages you view, the time of your visit, your device and browser type, and your IP address. IP addresses used in our internal view statistics are stored in hashed (anonymised) form. If you create an account, we store the name and email address you provide and a securely hashed version of your password. If you post a comment, we store the comment and the account details attached to it.</p>
+
+    <h2 id="cookies">Cookies</h2>
+    <p>The Site uses cookies and similar technologies to keep you signed in, remember your preferences, understand how stories are read, and serve advertising. You can control or delete cookies through your browser settings; some features of the Site may not work properly without them.</p>
+
+    <h2>Advertising and Google AdSense</h2>
+    <p>We use Google AdSense to display advertisements on the Site. In connection with that:</p>
+    <ul>
+        <li>Third party vendors, including Google, use cookies to serve ads based on a user's prior visits to your website or other websites.</li>
+        <li>Google's use of advertising cookies enables it and its partners to serve ads to your users based on their visit to your sites and/or other sites on the Internet.</li>
+        <li>Users may opt out of personalized advertising by visiting <a href="https://www.google.com/settings/ads" rel="noopener" target="_blank">Ads Settings</a>.</li>
+    </ul>
+    <p>Third-party vendors and ad networks may also serve ads on this Site and may place and read cookies on your browser, or use web beacons to collect information, as a result of ad serving. You can opt out of some third-party vendors' use of cookies for personalised advertising by visiting <a href="https://www.aboutads.info" rel="noopener" target="_blank">www.aboutads.info</a>. You can read how Google uses data from sites that use its services at <a href="https://policies.google.com/technologies/partner-sites" rel="noopener" target="_blank">How Google uses data when you use our partners' sites or apps</a>.</p>
+
+    <h2>How we use information</h2>
+    <p>We use the information we collect to operate and secure the Site, publish and improve our journalism, measure readership, respond to enquiries and corrections requests, and display advertising that helps fund our reporting.</p>
+
+    <h2>Sharing information</h2>
+    <p>We do not sell your personal information. We share limited information with service providers who help us run the Site (for example, hosting, image delivery and advertising partners such as Google), and where we are required to do so by law.</p>
+
+    <h2>Your choices</h2>
+    <p>You may request access to, correction of, or deletion of the personal information attached to your account by contacting us at the email address below. You can also manage ad personalisation through Google's Ads Settings linked above.</p>
+
+    <h2>Children</h2>
+    <p>The Site is a general-audience news service and is not directed at children under 13.</p>
+
+    <h2>Changes to this policy</h2>
+    <p>We may update this Privacy Policy from time to time. The current version will always be available on this page, with the date it was last updated.</p>
+
+    <h2>Contact us</h2>
+    <p>Questions about this policy: <a href="mailto:alendtrend@gmail.com">alendtrend@gmail.com</a> or see our <a href="{{ url_for('main.contact') }}">Contact page</a>.</p>
+</div>
+{% endblock %}
