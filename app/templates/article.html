@@ -109,7 +109,7 @@
 {% endif %}
 
                     <div class="story-author-info">
-                        <span class="story-author-name">{{ article.author.name }}</span>
+                        <a class="story-author-name" href="{{ url_for('main.author', user_id=article.author.id) }}">{{ article.author.name }}</a>
                         <span class="story-author-role">{{ article.author.get_role_display() }}</span>
                     </div>
                 </div>

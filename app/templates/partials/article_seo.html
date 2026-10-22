@@ -9,7 +9,7 @@
 <meta property="og:type" content="article">
 <meta property="og:title" content="{{ article.title }}">
 <meta property="og:description" content="{{ article.get_excerpt(200) }}">
-<meta property="og:url" content="https://alendtrendnews.onrender.com{{ request.path }}">
+<meta property="og:url" content="{{ site_url }}{{ request.path }}">
 
 {% if article.featured_image %}
   {# Force a smaller width (800px) and lower quality (q_50) to stay well under WhatsApp's 300KB limit #}
@@ -22,36 +22,52 @@
 
 {# 3. Additional Article Data #}
 <meta property="article:published_time" content="{{ article.published_at.isoformat() if article.published_at else '' }}">
-<meta property="article:author" content="{{ article.author.name }}">
+<meta property="article:author" content="{{ site_url }}/author/{{ article.author.id }}">
 {% if article.category %}
 <meta property="article:section" content="{{ article.category.name }}">
 {% endif %}
 
 {# 4. Twitter Card #}
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="{{ article.featured_image.replace('/upload/', '/upload/w_1200,h_630,c_fill,q_auto,f_auto/') if article.featured_image else '' }}">
+{% if article.featured_image %}
+<meta name="twitter:image" content="{{ article.featured_image.replace('/upload/', '/upload/w_1200,h_630,c_fill,q_auto,f_auto/') }}">
+{% endif %}
 
 {# 5. Structured Data #}
+{% if article.featured_image %}
+{% set schema_images = [
+    article.featured_image.replace('/upload/', '/upload/w_1200,h_675,c_fill,q_auto,f_auto/'),
+    article.featured_image.replace('/upload/', '/upload/w_1200,h_900,c_fill,q_auto,f_auto/'),
+    article.featured_image.replace('/upload/', '/upload/w_800,h_800,c_fill,q_auto,f_auto/')
+] %}
+{% else %}
+{% set schema_images = [site_url ~ '/static/images/logo.jpg'] %}
+{% endif %}
 <script type="application/ld+json">
 {
     "@context": "https://schema.org",
     "@type": "NewsArticle",
-    "headline": "{{ article.title | e }}",
-    "description": "{{ article.get_excerpt(200) | e }}",
-    "image": "{{ article.featured_image if article.featured_image else '' }}",
-    "datePublished": "{{ article.published_at.isoformat() if article.published_at else '' }}",
-    "dateModified": "{{ article.updated_at.isoformat() if article.updated_at else '' }}",
+    "headline": {{ article.title[:110] | tojson }},
+    "description": {{ article.get_excerpt(200) | tojson }},
+    "image": {{ schema_images | tojson }},
+    "datePublished": {{ (article.published_at.isoformat() if article.published_at else '') | tojson }},
+    "dateModified": {{ (article.updated_at.isoformat() if article.updated_at else '') | tojson }},
     "author": {
         "@type": "Person",
-        "name": "{{ article.author.name | e }}"
+        "name": {{ article.author.name | tojson }},
+        "url": {{ (site_url ~ '/author/' ~ article.author.id) | tojson }}
     },
     "publisher": {
         "@type": "Organization",
-        "name": "{{ site_name }}"
+        "name": {{ site_name | tojson }},
+        "logo": {
+            "@type": "ImageObject",
+            "url": {{ (site_url ~ '/static/images/logo.jpg') | tojson }}
+        }
     },
     "mainEntityOfPage": {
         "@type": "WebPage",
-        "@id": "https://alendtrendnews.onrender.com{{ request.path }}"
+        "@id": {{ (site_url ~ request.path) | tojson }}
     }
 }
 </script>

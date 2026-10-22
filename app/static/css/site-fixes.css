@@ -1,0 +1,251 @@
+/* AlendTrendNews — targeted fixes layer (loaded after style.css).
+   Scope: mobile overflow, touch targets, welcome marquee, prose pages.
+   Nothing here restyles existing components beyond the fixes listed. */
+
+/* ---------- Article body: stop long URLs/words breaking phone layouts ---------- */
+.story-body,
+.story-paragraph {
+    overflow-wrap: anywhere;
+}
+.story-body img,
+.story-featured-image img,
+main img {
+    max-width: 100%;
+    height: auto;
+}
+.story-body table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+}
+.story-video-wrapper iframe {
+    max-width: 100%;
+}
+
+/* ---------- Share row: wrap instead of squeeze on small screens ---------- */
+.story-share,
+.story-share-buttons {
+    flex-wrap: wrap;
+    row-gap: 8px;
+}
+.story-share-buttons button,
+.story-share-buttons a {
+    min-width: 40px;
+    min-height: 40px;
+}
+
+/* ---------- Touch targets ---------- */
+.hero-dot {
+    min-width: 24px;
+    min-height: 24px;
+}
+.ad-nav-dot {
+    min-width: 24px;
+    min-height: 24px;
+}
+.footer-social-icon {
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* ---------- Auth pages: card never wider than the phone ---------- */
+.auth-page-wrap {
+    padding-left: 16px;
+    padding-right: 16px;
+}
+.auth-card-new {
+    width: 100%;
+    max-width: 430px;
+    margin-left: auto;
+    margin-right: auto;
+    box-sizing: border-box;
+}
+
+/* ---------- Category pagination (real page links) ---------- */
+.category-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    margin: 24px 0;
+}
+.category-page-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #fff;
+    color: #334155;
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+}
+.category-page-link.active {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #fff;
+}
+.category-page-ellipsis {
+    color: #94a3b8;
+    padding: 0 2px;
+}
+
+/* ---------- Welcome marquee ---------- */
+.welcome-marquee {
+    display: flex;
+    align-items: stretch;
+    background: #0b2a52;
+    color: #fff;
+    font-size: 13px;
+    position: relative;
+    z-index: 30;
+}
+.welcome-marquee-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 12px;
+    background: #b91c1c;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-size: 11px;
+    white-space: nowrap;
+}
+.welcome-marquee-viewport {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+.welcome-marquee-track {
+    display: flex;
+    width: max-content;
+    animation: atn-marquee 38s linear infinite;
+}
+.welcome-marquee:hover .welcome-marquee-track {
+    animation-play-state: paused;
+}
+.welcome-marquee-group {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    padding-right: 8px;
+}
+.welcome-marquee-group > span {
+    padding: 0 10px;
+}
+.welcome-marquee-sep {
+    color: #f59e0b;
+}
+.welcome-marquee-close {
+    background: transparent;
+    border: 0;
+    color: #cbd5e1;
+    font-size: 18px;
+    line-height: 1;
+    padding: 0 12px;
+    cursor: pointer;
+    min-width: 40px;
+}
+.welcome-marquee-close:hover {
+    color: #fff;
+}
+@keyframes atn-marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .welcome-marquee-track {
+        animation: none;
+    }
+}
+
+/* ---------- Prose pages (Privacy, Terms, About, Contact, ...) ---------- */
+.page-prose {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 32px 20px 56px;
+    line-height: 1.75;
+    color: #1e293b;
+}
+.page-prose h1 {
+    font-family: Merriweather, Georgia, serif;
+    font-size: 34px;
+    font-weight: 900;
+    line-height: 1.2;
+    margin-bottom: 12px;
+    color: #0f172a;
+}
+.page-prose h2 {
+    font-size: 20px;
+    font-weight: 700;
+    margin: 28px 0 8px;
+    color: #0f172a;
+}
+.page-prose p {
+    margin: 10px 0;
+}
+.page-prose ul {
+    list-style: disc;
+    padding-left: 22px;
+    margin: 10px 0;
+}
+.page-prose a {
+    color: #1d4ed8;
+    text-decoration: underline;
+}
+.page-prose .page-updated {
+    color: #64748b;
+    font-size: 14px;
+}
+.author-profile {
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+    margin-bottom: 8px;
+}
+.author-profile-avatar {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+.author-profile-initial {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #1d4ed8;
+    color: #fff;
+    font-size: 28px;
+    font-weight: 700;
+}
+.author-profile-role {
+    color: #64748b;
+    font-size: 14px;
+    margin-top: 2px;
+}
+.author-stories {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+@media (max-width: 640px) {
+    .page-prose {
+        padding: 24px 16px 44px;
+    }
+    .page-prose h1 {
+        font-size: 27px;
+    }
+    .welcome-marquee {
+        font-size: 12px;
+    }
+}

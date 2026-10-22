@@ -90,6 +90,26 @@
         </div>
         {% endif %}
 
+        <!-- Page navigation (real links for readers and crawlers) -->
+        {% set total_pages = (total // 10) + (1 if total % 10 else 0) %}
+        {% if total_pages > 1 %}
+        <nav class="category-pagination" aria-label="Category pages">
+            {% if page > 1 %}
+            <a class="category-page-link" href="{{ url_for('main.category', slug=category.slug, page=page - 1) }}">&larr; Previous</a>
+            {% endif %}
+            {% for pnum in range(1, total_pages + 1) %}
+                {% if pnum == 1 or pnum == total_pages or (pnum >= page - 2 and pnum <= page + 2) %}
+            <a class="category-page-link{% if pnum == page %} active{% endif %}" href="{{ url_for('main.category', slug=category.slug, page=pnum) }}">{{ pnum }}</a>
+                {% elif pnum == page - 3 or pnum == page + 3 %}
+            <span class="category-page-ellipsis">&hellip;</span>
+                {% endif %}
+            {% endfor %}
+            {% if has_more %}
+            <a class="category-page-link" href="{{ url_for('main.category', slug=category.slug, page=page + 1) }}">Next &rarr;</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+
         <!-- Empty State -->
         {% if not lead and not articles %}
         <div class="empty-state">

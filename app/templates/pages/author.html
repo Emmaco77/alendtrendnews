@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}{{ author.name }}{% endblock %}
+{% block content %}
+<div class="page-prose">
+    <div class="author-profile">
+        {% if author.avatar %}
+        <img src="{{ author.avatar }}" alt="{{ author.name }}" class="author-profile-avatar">
+        {% else %}
+        <div class="author-profile-avatar author-profile-initial">{{ author.name[:1].upper() }}</div>
+        {% endif %}
+        <div>
+            <h1>{{ author.name }}</h1>
+            <p class="author-profile-role">{{ author.get_role_display() }} &middot; {{ total }} {{ 'story' if total == 1 else 'stories' }}</p>
+            {% if author.bio %}<p>{{ author.bio }}</p>{% endif %}
+        </div>
+    </div>
+
+    <h2>Stories by {{ author.name }}</h2>
+    <div class="author-stories">
+        {% for article in articles %}
+        <div class="cat-item">
+            <a href="{{ url_for('main.article', slug=article.slug) }}" class="cat-item-thumb">
+                {% if article.featured_image %}
+                <img src="{{ article.featured_image }}" alt="{{ article.title }}" loading="lazy">
+                {% else %}
+                <div class="cat-item-thumb-placeholder">
+                    <svg fill="none" stroke="#CCC" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+                </div>
+                {% endif %}
+            </a>
+            <div class="cat-item-content">
+                <h3 class="cat-item-headline">
+                    <a href="{{ url_for('main.article', slug=article.slug) }}">{{ article.title }}</a>
+                </h3>
+                <p class="cat-item-excerpt">{{ article.get_excerpt(120) | safe }}</p>
+                <div class="cat-item-meta">
+                    <span>{{ article.published_at|timeago }}</span>
+                    <span>&middot;</span>
+                    <span>{{ article.get_reading_time() }}</span>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if total > per_page %}
+    <nav class="category-pagination" aria-label="Author pages">
+        {% if page > 1 %}
+        <a class="category-page-link" href="{{ url_for('main.author', user_id=author.id, page=page - 1) }}">&larr; Previous</a>
+        {% endif %}
+        <span class="category-page-link active">{{ page }}</span>
+        {% if page * per_page < total %}
+        <a class="category-page-link" href="{{ url_for('main.author', user_id=author.id, page=page + 1) }}">Next &rarr;</a>
+        {% endif %}
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}
