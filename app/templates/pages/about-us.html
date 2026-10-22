@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}About Us{% endblock %}
+{% block content %}
+<div class="page-prose">
+    <h1>About AlendTrendNews</h1>
+
+    <p>AlendTrendNews is a Nigerian digital news platform based in Ibadan, Nigeria. We publish breaking news and in-depth analysis &mdash; your trusted source for the stories shaping Nigeria and the world.</p>
+
+    <h2>What we cover</h2>
+    <p>Our newsroom reports across Politics, Business, Technology, Science, Health, Sports, Entertainment, World, Security and Education &mdash; from grassroots politics in Oyo State and across Nigeria, to the national and international stories that affect everyday life.</p>
+
+    <h2>How we work</h2>
+    <p>We report from official statements, eyewitness accounts and credible sources, and we credit the sources our stories rely on. Read our <a href="{{ url_for('main.editorial_policy') }}">Editorial Policy</a> for how we verify and attribute stories, and our <a href="{{ url_for('main.corrections') }}">Corrections page</a> for how we fix mistakes.</p>
+
+    <h2>Who runs it</h2>
+    <p>AlendTrendNews was founded and is published by Emmanuel Akinbola, a full-stack developer and journalist-publisher based in Ibadan. The platform is independently owned and is not affiliated with any political party or government body.</p>
+
+    <h2>Follow us</h2>
+    <p>Find us on X at <a href="https://x.com/Alendtrendnews" target="_blank" rel="noopener">@Alendtrendnews</a>, on YouTube, and in our WhatsApp community &mdash; links are in the footer of every page.</p>
+
+    <h2>Get in touch</h2>
+    <p>News tips, corrections and enquiries: <a href="mailto:alendtrend@gmail.com">alendtrend@gmail.com</a> or our <a href="{{ url_for('main.contact') }}">Contact page</a>. To advertise with us, see <a href="{{ url_for('main.advertise') }}">Advertise With Us</a>.</p>
+</div>
+{% endblock %}

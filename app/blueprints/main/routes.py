@@ -189,9 +189,23 @@ def category(slug):
 def robots():
     """Robots.txt file."""
     from flask import make_response
-    robots_txt = """User-agent: *
+    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com')
+    robots_txt = f"""User-agent: *
 Allow: /
-Sitemap: https://alendtrendnews.onrender.com/sitemap.xml
+Disallow: /admin/
+Disallow: /auth/
+
+User-agent: GPTBot
+Disallow: /
+
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: Google-Extended
+Disallow: /
+
+Sitemap: {site_url}/sitemap.xml
+Sitemap: {site_url}/news-sitemap.xml
 """
     response = make_response(robots_txt)
     response.headers['Content-Type'] = 'text/plain'
@@ -201,12 +215,13 @@ def sitemap():
     """Generate XML sitemap."""
     from flask import make_response
     from app.models.article import Article
+    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com')
     
     pages = []
     
     # Homepage
     pages.append({
-        'loc': 'https://alendtrendnews.onrender.com/',
+        'loc': f'{site_url}/',
         'changefreq': 'hourly',
         'priority': '1.0'
     })
@@ -215,7 +230,7 @@ def sitemap():
     categories = Category.query.filter_by(is_active=True).all()
     for cat in categories:
         pages.append({
-            'loc': f'https://alendtrendnews.onrender.com/category/{cat.slug}',
+            'loc': f'{site_url}/category/{cat.slug}',
             'changefreq': 'daily',
             'priority': '0.7'
         })
@@ -227,7 +242,7 @@ def sitemap():
         if article.updated_at:
             lastmod = article.updated_at.strftime('%Y-%m-%d')
         pages.append({
-            'loc': f'https://alendtrendnews.onrender.com/article/{article.slug}',
+            'loc': f'{site_url}/article/{article.slug}',
             'changefreq': 'weekly',
             'priority': '0.8',
             'lastmod': lastmod
@@ -251,3 +266,139 @@ def search():
     articles, total = search_articles(query, limit=per_page, offset=offset)
     
     return render_template('search.html', query=query, articles=articles, total=total, page=page, per_page=per_page)
+
+
+# ---------------------------------------------------------------------------
+# Trust, legal and discovery routes (added for AdSense approval + SEO).
+# None of these change existing routes, templates or the database schema.
+# ---------------------------------------------------------------------------
+
+@main_bp.route('/ads.txt')
+def ads_txt():
+    """ads.txt — authorised digital sellers file for Google AdSense."""
+    from flask import make_response
+    response = make_response(
+        "google.com, pub-9306851405939178, DIRECT, f08c47fec0942fa0\n"
+    )
+    response.headers['Content-Type'] = 'text/plain; charset=utf-8'
+    return response
+
+
+@main_bp.route('/privacy-policy')
+def privacy_policy():
+    # no_ads: Google guidance says a privacy-policy page used in consent
+    # messages must not itself host ad tags.
+    return render_template('pages/privacy-policy.html', no_ads=True)
+
+
+@main_bp.route('/terms-of-service')
+def terms_of_service():
+    return render_template('pages/terms-of-service.html')
+
+
+@main_bp.route('/about-us')
+def about_us():
+    return render_template('pages/about-us.html')
+
+
+@main_bp.route('/contact')
+def contact():
+    return render_template('pages/contact.html')
+
+
+@main_bp.route('/advertise')
+def advertise():
+    return render_template('pages/advertise.html')
+
+
+@main_bp.route('/editorial-policy')
+def editorial_policy():
+    return render_template('pages/editorial-policy.html')
+
+
+@main_bp.route('/corrections')
+def corrections():
+    return render_template('pages/corrections.html')
+
+
+@main_bp.route('/author/<int:user_id>')
+def author(user_id):
+    """Public author page: identity + their published stories."""
+    from app.models.user import User
+    author = User.query.get_or_404(user_id)
+    page = request.args.get('page', 1, type=int)
+    per_page = current_app.config['ITEMS_PER_PAGE']
+
+    query = (
+        Article.query
+        .filter(Article.status == 'published')
+        .filter(Article.author_id == author.id)
+        .order_by(Article.published_at.desc())
+    )
+    total = query.count()
+    if total == 0:
+        abort(404)
+    articles = query.limit(per_page).offset((page - 1) * per_page).all()
+    return render_template(
+        'pages/author.html',
+        author=author, articles=articles,
+        total=total, page=page, per_page=per_page,
+    )
+
+
+@main_bp.route('/news-sitemap.xml')
+def news_sitemap():
+    """Google News sitemap: only articles from the last 48 hours."""
+    from flask import make_response
+    from datetime import timedelta
+    since = datetime.now(timezone.utc) - timedelta(days=2)
+    articles = (
+        Article.query
+        .filter(Article.status == 'published')
+        .filter(Article.published_at >= since)
+        .order_by(Article.published_at.desc())
+        .limit(1000)
+        .all()
+    )
+    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com')
+    xml = render_template('news_sitemap.xml', articles=articles, site_url=site_url)
+    response = make_response(xml)
+    response.headers['Content-Type'] = 'application/xml'
+    return response
+
+
+@main_bp.route('/llms.txt')
+def llms_txt():
+    """Plain-text site guide for AI crawlers (no ranking guarantee)."""
+    from flask import make_response
+    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com')
+    site_name = current_app.config.get('SITE_NAME', 'AlendtrendNews')
+    description = (
+        current_app.config.get('SITE_DESCRIPTION')
+        or 'Your trusted source for breaking news and in-depth analysis'
+    )
+    categories = Category.query.filter_by(is_active=True).order_by(Category.name).all()
+    lines = [
+        f'# {site_name}',
+        '',
+        f'> {description}',
+        '',
+        '## Categories',
+        '',
+    ]
+    for cat in categories:
+        lines.append(f'- [{cat.name}]({site_url}/category/{cat.slug})')
+    lines += [
+        '',
+        '## Key pages',
+        '',
+        f'- [Home]({site_url}/)',
+        f'- [About Us]({site_url}/about-us)',
+        f'- [Editorial Policy]({site_url}/editorial-policy)',
+        f'- [Corrections]({site_url}/corrections)',
+        f'- [Contact]({site_url}/contact)',
+        '',
+    ]
+    response = make_response('\n'.join(lines))
+    response.headers['Content-Type'] = 'text/plain; charset=utf-8'
+    return response

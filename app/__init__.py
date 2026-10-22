@@ -17,6 +17,11 @@ def create_app(config_name=None):
     config = get_config(config_name)
     app.config.from_object(config)
     
+    # Trust the first proxy hop (Render/Cloudflare) so request.remote_addr
+    # and request.scheme reflect the real visitor, not the proxy.
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    
     # ADD THIS ROUTE
     @app.route('/uploads/<path:filename>')
     def uploaded_file(filename):
@@ -116,6 +121,7 @@ def create_app(config_name=None):
                 pass
         return {
             'site_name': app.config['SITE_NAME'],
+            'site_url': app.config.get('SITE_URL', 'https://alendtrendnews.com'),
             'site_description': app.config['SITE_DESCRIPTION'],
             'categories': Category.query.filter_by(is_active=True).order_by(Category.name).all(),
             'current_year': datetime.utcnow().year,

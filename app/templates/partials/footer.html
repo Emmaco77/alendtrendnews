@@ -40,18 +40,19 @@
         
         <!-- Line 3: Corporate Links -->
         <ul class="footer-navs" role="list">
-            <li role="listitem"><a href="#">About Us</a></li>
-            <li role="listitem"><a href="#">Contact Us</a></li>
-            <li role="listitem"><a href="#">Advertise With Us</a></li>
-            <li role="listitem"><a href="#">Privacy Policy</a></li>
-            <li role="listitem"><a href="#">Terms of Use</a></li>
-            <li role="listitem"><a href="#">Cookies</a></li>
-            <li role="listitem"><a href="#">Accessibility</a></li>
+            <li role="listitem"><a href="{{ url_for('main.about_us') }}">About Us</a></li>
+            <li role="listitem"><a href="{{ url_for('main.contact') }}">Contact Us</a></li>
+            <li role="listitem"><a href="{{ url_for('main.advertise') }}">Advertise With Us</a></li>
+            <li role="listitem"><a href="{{ url_for('main.privacy_policy') }}">Privacy Policy</a></li>
+            <li role="listitem"><a href="{{ url_for('main.terms_of_service') }}">Terms of Use</a></li>
+            <li role="listitem"><a href="{{ url_for('main.privacy_policy') }}#cookies">Cookies</a></li>
+            <li role="listitem"><a href="{{ url_for('main.editorial_policy') }}">Editorial Policy</a></li>
+            <li role="listitem"><a href="{{ url_for('main.corrections') }}">Corrections</a></li>
         </ul>
 
         <!-- Bottom Bar -->
         <div class="footer-bottom">
-            <p>&copy; {{ current_year }} AlendtrendNews. All rights reserved. <a href="#">Read about our approach to external linking.</a></p></p>
+            <p>&copy; {{ current_year }} AlendtrendNews. All rights reserved. <a href="{{ url_for('main.editorial_policy') }}">Read about our approach to external linking.</a></p>
         </div>
 
     </div>

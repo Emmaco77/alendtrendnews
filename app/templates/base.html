@@ -4,15 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="google-site-verification" content="FKuymSRdgEe__rYCoBqemyDN_UBbIMzWC8oJ13oDvZA" />
+    {% if not no_ads %}
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9306851405939178"
      crossorigin="anonymous"></script>
+    {% endif %}
     <meta name="google-adsense-account" content="ca-pub-9306851405939178">
     {% block seo %}
     <meta name="description" content="{{ site_description }}">
     <meta property="og:title" content="{{ site_name }}">
     <meta property="og:description" content="{{ site_description }}">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="{{ request.url }}">
+    <meta property="og:url" content="{{ site_url }}{{ request.path }}">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{{ site_name }}">
     <meta name="twitter:description" content="{{ site_description }}">
@@ -21,7 +23,7 @@
     <title>{% block title %}{{ site_name }}{% endblock %} | {{ site_name }}</title>
     
     <!-- Canonical URL -->
-    <link rel="canonical" href="{{ request.url }}">
+    <link rel="canonical" href="{{ site_url }}{{ request.path }}">
     
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -34,6 +36,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='images/logo.jpg') }}">
     <!-- Styles -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/site-fixes.css') }}">
     
     {% block extra_head %}{% endblock %}
 </head>
@@ -45,6 +48,9 @@
     {% include 'partials/header.html' %}
     <!-- Breaking News Bar -->
     {% include 'partials/breaking_banner.html' %}
+    {% if request.blueprint == 'main' and not no_welcome %}
+    {% include 'partials/welcome_marquee.html' %}
+    {% endif %}
     <!-- Flash Messages -->
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}

@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Contact Us{% endblock %}
+{% block content %}
+<div class="page-prose">
+    <h1>Contact Us</h1>
+
+    <p>We read every message. Choose the route that fits:</p>
+
+    <h2>News tips and general enquiries</h2>
+    <p>Email: <a href="mailto:alendtrend@gmail.com">alendtrend@gmail.com</a></p>
+
+    <h2>Corrections</h2>
+    <p>Spotted an error in a story? Email <a href="mailto:alendtrend@gmail.com">alendtrend@gmail.com</a> with the story link and what needs fixing. See our <a href="{{ url_for('main.corrections') }}">Corrections page</a> for how we handle reports.</p>
+
+    <h2>Advertising</h2>
+    <p>To advertise on AlendTrendNews, see <a href="{{ url_for('main.advertise') }}">Advertise With Us</a> or email us at the address above.</p>
+
+    <h2>Follow and community</h2>
+    <p>X: <a href="https://x.com/Alendtrendnews" target="_blank" rel="noopener">@Alendtrendnews</a>. Our YouTube channel and WhatsApp community are linked in the footer of every page.</p>
+
+    <h2>Where we are</h2>
+    <p>AlendTrendNews is based in Ibadan, Oyo State, Nigeria, and publishes online only.</p>
+</div>
+{% endblock %}

@@ -42,6 +42,7 @@ class Config:
     # Site
     SITE_NAME = os.getenv('SITE_NAME', 'AlendtrendNews')
     SITE_DESCRIPTION = os.getenv('SITE_DESCRIPTION', '')
+    SITE_URL = os.getenv('SITE_URL', 'https://alendtrendnews.com')
     ITEMS_PER_PAGE = int(os.getenv('ITEMS_PER_PAGE', 20))
     
     # Session

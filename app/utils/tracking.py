@@ -1,36 +1,89 @@
 import hashlib
-from flask import request, session
+import uuid
+from flask import request, after_this_request
 from app.extensions import db
 from app.models.view import ArticleView
 from app.models.activity import ActivityLog
 from datetime import datetime, timezone
 
+def _client_ip():
+    """Real visitor IP behind Cloudflare/Render (ProxyFix is also enabled)."""
+    cf_ip = request.headers.get('CF-Connecting-IP')
+    if cf_ip:
+        return cf_ip.strip()
+    xff = request.headers.get('X-Forwarded-For')
+    if xff:
+        return xff.split(',')[0].strip()
+    return request.remote_addr or 'unknown'
+
+
+_BOT_MARKERS = (
+    'bot', 'crawl', 'spider', 'slurp', 'facebookexternalhit', 'twitterbot',
+    'whatsapp', 'telegrambot', 'curl', 'wget', 'python-requests',
+    'python-urllib', 'headless', 'lighthouse', 'pingdom', 'uptimerobot',
+)
+
+
+def _is_bot_request():
+    ua = (request.user_agent.string or '').lower()
+    return any(marker in ua for marker in _BOT_MARKERS)
+
+
 def track_article_view(article_id):
-    """Track unique article view by IP + session."""
-    ip = request.remote_addr or 'unknown'
-    session_id = session.get('_id', request.cookies.get('session', 'unknown'))
-    
-    # Hash for privacy
-    ip_hash = hashlib.md5(ip.encode()).hexdigest()[:12]
-    session_hash = hashlib.md5(str(session_id).encode()).hexdigest()[:12]
-    
-    # Check if this IP+session already viewed this article today
-    today = datetime.now(timezone.utc).date()
-    existing = ArticleView.query.filter(
-        ArticleView.article_id == article_id,
-        ArticleView.ip_address == ip_hash,
-        ArticleView.session_id == session_hash,
-        db.func.date(ArticleView.viewed_at) == today
-    ).first()
-    
-    if not existing:
-        view = ArticleView(
-            article_id=article_id,
-            ip_address=ip_hash,
-            session_id=session_hash
-        )
-        db.session.add(view)
-        db.session.commit()
+    """Track one unique human view per reader per day.
+
+    A view is counted once per (article, hashed IP, hashed visitor cookie)
+    per calendar day. Bots, link-preview fetchers and logged-in staff are
+    excluded. The visitor cookie (atn_vid) replaces the old session-cookie
+    fallback, which was not stable. This function must never raise: a
+    tracking failure can never be allowed to break the article page.
+    """
+    try:
+        if _is_bot_request():
+            return
+
+        try:
+            from flask_login import current_user
+            if current_user.is_authenticated and getattr(current_user, 'role', '') in ('admin', 'editor', 'author'):
+                return
+        except Exception:
+            pass
+
+        visitor_id = request.cookies.get('atn_vid')
+        if not visitor_id:
+            visitor_id = uuid.uuid4().hex
+
+            @after_this_request
+            def _set_visitor_cookie(response):
+                response.set_cookie(
+                    'atn_vid', visitor_id,
+                    max_age=365 * 24 * 3600,
+                    httponly=True, samesite='Lax',
+                )
+                return response
+
+        ip_hash = hashlib.md5(_client_ip().encode()).hexdigest()[:12]
+        visitor_hash = hashlib.md5(str(visitor_id).encode()).hexdigest()[:12]
+
+        today = datetime.now(timezone.utc).date()
+        existing = ArticleView.query.filter(
+            ArticleView.article_id == article_id,
+            ArticleView.ip_address == ip_hash,
+            ArticleView.session_id == visitor_hash,
+            db.func.date(ArticleView.viewed_at) == today
+        ).first()
+
+        if not existing:
+            view = ArticleView(
+                article_id=article_id,
+                ip_address=ip_hash,
+                session_id=visitor_hash
+            )
+            db.session.add(view)
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+
 
 def log_activity(user_id, action, target_type=None, target_id=None, details=None):
     """Log user activity."""
@@ -51,7 +104,8 @@ def get_article_stats(article_id):
     from app.models.comment import Comment
     
     views = ArticleView.query.filter_by(article_id=article_id).count()
-    unique_views = ArticleView.query.filter_by(article_id=article_id).distinct(ArticleView.ip_address).count()
+    unique_views = (db.session.query(db.func.count(db.distinct(ArticleView.ip_address)))
+                    .filter(ArticleView.article_id == article_id).scalar() or 0)
     likes = ArticleLike.query.filter_by(article_id=article_id).count()
     comments = Comment.query.filter_by(article_id=article_id, is_approved=True).count()
     

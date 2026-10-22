@@ -1,0 +1,39 @@
+<!-- Welcome Marquee — scrolling greeting bar (public pages only).
+     Dismissible per session; pauses on hover; respects reduced motion. -->
+<div class="welcome-marquee" id="welcome-marquee" role="note" aria-label="Welcome to AlendTrendNews">
+    <span class="welcome-marquee-badge">Welcome</span>
+    <div class="welcome-marquee-viewport" aria-hidden="true">
+        <div class="welcome-marquee-track">
+            <span class="welcome-marquee-group">
+                <span>Welcome to AlendTrendNews &mdash; your trusted source for breaking news and in-depth analysis from Nigeria</span><span class="welcome-marquee-sep">&bull;</span>
+                <span>Politics &bull; Business &bull; Technology &bull; Sports &bull; Entertainment &bull; Health &bull; Education</span><span class="welcome-marquee-sep">&bull;</span>
+                <span>Follow us on X @Alendtrendnews</span><span class="welcome-marquee-sep">&bull;</span>
+            </span>
+            <span class="welcome-marquee-group">
+                <span>Welcome to AlendTrendNews &mdash; your trusted source for breaking news and in-depth analysis from Nigeria</span><span class="welcome-marquee-sep">&bull;</span>
+                <span>Politics &bull; Business &bull; Technology &bull; Sports &bull; Entertainment &bull; Health &bull; Education</span><span class="welcome-marquee-sep">&bull;</span>
+                <span>Follow us on X @Alendtrendnews</span><span class="welcome-marquee-sep">&bull;</span>
+            </span>
+        </div>
+    </div>
+    <button type="button" class="welcome-marquee-close" id="welcome-marquee-close" aria-label="Dismiss welcome message">&times;</button>
+</div>
+<script>
+(function () {
+    var bar = document.getElementById('welcome-marquee');
+    if (!bar) return;
+    try {
+        if (sessionStorage.getItem('atn_welcome_dismissed') === '1') {
+            bar.remove();
+            return;
+        }
+    } catch (e) { /* storage unavailable: keep the bar */ }
+    var btn = document.getElementById('welcome-marquee-close');
+    if (btn) {
+        btn.addEventListener('click', function () {
+            try { sessionStorage.setItem('atn_welcome_dismissed', '1'); } catch (e) {}
+            bar.remove();
+        });
+    }
+})();
+</script>
