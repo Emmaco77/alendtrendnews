@@ -278,7 +278,8 @@ def ads_txt():
     """ads.txt — authorised digital sellers file for Google AdSense."""
     from flask import make_response
     response = make_response(
-        "google.com, pub-9306851405939178, DIRECT, f08c47fec0942fa0\n"
+        "# Former AdSense publisher ID removed for the new Google account.\n"
+        "# The new publisher line will be added here once the new account issues its ID.\n"
     )
     response.headers['Content-Type'] = 'text/plain; charset=utf-8'
     return response
