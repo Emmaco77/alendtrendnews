@@ -723,7 +723,7 @@ def delete_category(category_id):
     # Check if category has articles
     article_count = Article.query.filter_by(category_id=category_id).count()
     if article_count > 0:
-        flash(f'Cannot delete "{category.name}" — it has {article_count} articles. Reassign them first.', 'error')
+        flash(f'Cannot delete "{category.name}", it has {article_count} articles. Reassign them first.', 'error')
         return redirect(url_for('admin.manage_categories'))
     
     name = category.name
@@ -785,6 +785,17 @@ def toggle_ad(ad_id):
     db.session.commit()
     status = 'activated' if ad.is_active else 'paused'
     flash(f'Ad "{ad.title}" {status}.', 'info')
+    return redirect(url_for('admin.manage_ads'))
+
+
+@admin_bp.route('/ads/pause-all', methods=['POST'])
+@login_required
+@admin_required
+def pause_all_ads():
+    """Pause every active ad so none shows on the site."""
+    count = Advertisement.query.filter_by(is_active=True).update({'is_active': False})
+    db.session.commit()
+    flash(f'{count} ad(s) paused.', 'info')
     return redirect(url_for('admin.manage_ads'))
 
 

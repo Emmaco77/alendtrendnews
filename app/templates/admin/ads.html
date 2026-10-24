@@ -10,8 +10,11 @@
         <div class="admin-page-header">
             <div>
                 <h1 class="admin-page-title">Advertisements</h1>
-                <p class="admin-page-subtitle">{{ ads|length }} total</p>
+                <p class="admin-page-subtitle">{{ ads|length }} total, {{ ads|selectattr("is_active")|list|length }} active</p>
             </div>
+            <button onclick="confirmAction('{{ url_for('admin.pause_all_ads') }}', 'Pause all active ads? They will stop showing on the site until you reactivate them.')" class="admin-btn admin-btn-ghost">
+                Pause all ads
+            </button>
             <button onclick="openAdModal()" class="admin-btn admin-btn-blue">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 Add Advertisement
@@ -59,6 +62,7 @@
                                 <div class="admin-row-actions">
                                     <form method="POST" action="{{ url_for('admin.toggle_ad', ad_id=ad.id) }}" style="display:inline;">
                                         <button class="admin-action-btn" title="{% if ad.is_active %}Pause{% else %}Activate{% endif %}">
+                                            <span style="font-size:0.75rem;font-weight:600;">{% if ad.is_active %}Pause{% else %}Activate{% endif %}</span>
                                             {% if ad.is_active %}
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
                                             {% else %}
