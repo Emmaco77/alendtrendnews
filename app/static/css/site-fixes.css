@@ -249,3 +249,29 @@ main img {
         font-size: 12px;
     }
 }
+
+/* ============================================
+   NEWS IMAGES: NEVER CROP (client request 2026-11-03)
+   Every news image shows in full. The fixed-size slots
+   keep the layout uniform; the image is letterboxed on
+   the slot background instead of being cut.
+   Avatars, admin thumbnails and ad slots are untouched.
+   ============================================ */
+.hero-image,
+.bbc-thumb-img,
+.article-recommended-thumb img,
+.related-card-thumb img,
+.story-related-thumb img,
+.more-to-read-thumb img,
+.category-lead-image img,
+.cat-item-thumb img,
+.aspect-\[2\/1\] img,
+.aspect-\[16\/9\] img,
+article.group.flex img.object-cover {
+    object-fit: contain;
+}
+/* Neutral backdrop for the search/card slots that had none */
+.aspect-\[2\/1\],
+.aspect-\[16\/9\] {
+    background: #F5F5F5;
+}
