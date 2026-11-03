@@ -251,13 +251,17 @@ main img {
 }
 
 /* ============================================
-   NEWS IMAGES: NEVER CROP (client request 2026-11-03)
-   Every news image shows in full. The fixed-size slots
-   keep the layout uniform; the image is letterboxed on
-   the slot background instead of being cut.
+   NEWS IMAGES: NEVER CROP (client request 2026-11-03,
+   headline exception added 2026-11-03)
+   Every news image shows in full, letterboxed on the
+   slot background instead of being cut. EXCEPTION: the
+   homepage headline hero (.hero-image) fills its frame
+   (cover); cropping is allowed there, per the client.
    Avatars, admin thumbnails and ad slots are untouched.
    ============================================ */
-.hero-image,
+.hero-image {
+    object-fit: cover;
+}
 .bbc-thumb-img,
 .article-recommended-thumb img,
 .related-card-thumb img,
