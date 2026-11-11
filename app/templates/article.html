@@ -13,9 +13,9 @@
 <meta property="og:url" content="{{ site_url }}{{ request.path }}">
 
 {% if article.featured_image %}
-  {# Force a smaller width (800px) and lower quality (q_50) to stay well under WhatsApp's 300KB limit #}
-  <meta property="og:image" content="{{ article.featured_image.replace('/upload/', '/upload/w_800,h_420,c_fill,q_50,f_jpg/') }}">
-  <meta property="og:image:secure_url" content="{{ article.featured_image.replace('/upload/', '/upload/w_800,h_420,c_fill,q_50,f_jpg/') }}">
+  {# Show the full featured image in share previews: pad to 800x420 instead of cropping (c_fill cut portraits). Same size and quality, still well under WhatsApp's 300KB limit #}
+  <meta property="og:image" content="{{ article.featured_image.replace('/upload/', '/upload/w_800,h_420,c_pad,b_rgb:F5F5F5,q_50,f_jpg/') }}">
+  <meta property="og:image:secure_url" content="{{ article.featured_image.replace('/upload/', '/upload/w_800,h_420,c_pad,b_rgb:F5F5F5,q_50,f_jpg/') }}">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="800">
   <meta property="og:image:height" content="420">
@@ -31,7 +31,7 @@
 {# 4. Twitter Card #}
 <meta name="twitter:card" content="summary_large_image">
 {% if article.featured_image %}
-<meta name="twitter:image" content="{{ article.featured_image.replace('/upload/', '/upload/w_1200,h_630,c_fill,q_auto,f_auto/') }}">
+<meta name="twitter:image" content="{{ article.featured_image.replace('/upload/', '/upload/w_1200,h_630,c_pad,b_rgb:F5F5F5,q_auto,f_auto/') }}">
 {% endif %}
 
 {# 5. Structured Data #}
@@ -269,6 +269,9 @@
 {% endfor %}
 
     </div>
+
+    <!-- Advertise + WhatsApp channel + follow (after every article) -->
+    {% include 'partials/article_engage.html' %}
 
     <!-- Action Bar (Like + Save) -->
     <div class="story-actions">
