@@ -13,9 +13,21 @@
 <meta property="og:url" content="{{ site_url }}{{ request.path }}">
 
 {% if article.featured_image %}
-  {# Share preview fills the whole frame: crop to 800x420 (c_fill) so WhatsApp, Facebook and X show the image edge to edge with no white bars. A tall portrait photo shows its middle section in the preview only; the full photo still shows on the article page itself. #}
-  <meta property="og:image" content="{{ article.featured_image.replace('/upload/', '/upload/w_800,h_420,c_fill,q_50,f_jpg/') }}">
-  <meta property="og:image:secure_url" content="{{ article.featured_image.replace('/upload/', '/upload/w_800,h_420,c_fill,q_50,f_jpg/') }}">
+  {#- Share preview: whole photo, no white bars. For a Cloudinary photo, blur the photo itself as the background and lay the full photo on top, so a tall 9:16 photo shows in full with blurred sides and a 16:9 photo still shows well. Any photo the blur link cannot be built for falls back to a plain fill crop. -#}
+  {%- set _og = article.featured_image.replace('/upload/', '/upload/w_800,h_420,c_fill,q_50,f_jpg/') -%}
+  {%- set _tw = article.featured_image.replace('/upload/', '/upload/w_1200,h_630,c_fill,q_auto,f_auto/') -%}
+  {%- if 'res.cloudinary.com' in article.featured_image and '/upload/' in article.featured_image and '?' not in article.featured_image -%}
+    {%- set _rest = article.featured_image.split('/upload/')[1] -%}
+    {%- set _seg = _rest.split('/') -%}
+    {%- if _seg|length > 1 and _seg[0][:1] == 'v' and _seg[0][1:].isdigit() -%}
+      {%- set _pub = (_seg[1:]|join('/')).rsplit('.', 1)[0].replace('/', ':') -%}
+      {%- set _base = article.featured_image.split('/upload/')[0] ~ '/upload/' -%}
+      {%- set _og = _base ~ 'w_800,h_420,c_fill,e_blur:1000/l_' ~ _pub ~ ',w_800,h_420,c_fit,fl_layer_apply,q_50,f_jpg/' ~ _rest -%}
+      {%- set _tw = _base ~ 'w_1200,h_630,c_fill,e_blur:1000/l_' ~ _pub ~ ',w_1200,h_630,c_fit,fl_layer_apply,q_auto,f_auto/' ~ _rest -%}
+    {%- endif -%}
+  {%- endif %}
+  <meta property="og:image" content="{{ _og }}">
+  <meta property="og:image:secure_url" content="{{ _og }}">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="800">
   <meta property="og:image:height" content="420">
@@ -31,7 +43,7 @@
 {# 4. Twitter Card #}
 <meta name="twitter:card" content="summary_large_image">
 {% if article.featured_image %}
-<meta name="twitter:image" content="{{ article.featured_image.replace('/upload/', '/upload/w_1200,h_630,c_fill,q_auto,f_auto/') }}">
+<meta name="twitter:image" content="{{ _tw }}">
 {% endif %}
 
 {# 5. Structured Data #}
