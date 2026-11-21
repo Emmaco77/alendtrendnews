@@ -476,3 +476,10 @@ article.group.flex img.object-cover {
         text-align: center;
     }
 }
+
+/* ADSTERRA ADS (2026-11-21): wrappers for the Adsterra units. The leaderboard
+   shows one size only (picked by screen width in the template), so no extra
+   rule is needed to hide a second banner. */
+.adsterra-leaderboard { text-align: center; margin: 1rem auto; max-width: 100%; overflow: hidden; }
+.adsterra-native { margin: 2rem 0; }
+.adsterra-rectangle { text-align: center; margin: 2rem auto; }
