@@ -28,12 +28,31 @@
         {% if articles %}
         <p class="text-sm text-slate-500 mb-6">Found {{ total }} result{% if total != 1 %}s{% endif %} for "<strong class="text-slate-900">{{ query }}</strong>"</p>
         
+        <!-- Adsterra leaderboard: 728x90 on desktop, 320x50 on phones (one slot, size picked by screen width so no hidden ad ever loads). -->
+        <div class="adsterra-leaderboard">
+            <script>
+                (function () {
+                    var wide = window.innerWidth >= 768;
+                    var key = wide ? 'bfa1b8db08f99c527c5ef0e4da09a780' : 'd775dfb4b22b535c7ee35b318dab266e';
+                    var w = wide ? 728 : 320, h = wide ? 90 : 50;
+                    window.atOptions = { 'key': key, 'format': 'iframe', 'height': h, 'width': w, 'params': {} };
+                    document.write('<scr' + 'ipt type="text/javascript" src="https://bauval.org/22/' + key + '"></scr' + 'ipt>');
+                })();
+            </script>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {% for article in articles %}
             {{ article_card(article) }}
             {% endfor %}
         </div>
         
+        <!-- Adsterra Native Banner: renders inside the container below. -->
+        <div class="adsterra-native">
+            <script async="async" data-cfasync="false" src="https://bauval.org/21/61187d853c82920342d298f2483e4ca6"></script>
+            <div id="container-61187d853c82920342d298f2483e4ca6"></div>
+        </div>
+
         <!-- Simple pagination -->
         {% if total > per_page %}
         <div class="flex items-center justify-center gap-2 mt-12">
@@ -53,6 +72,20 @@
         </div>
         {% endif %}
         
+        <!-- Adsterra 300x250 rectangle. -->
+        <div class="adsterra-rectangle">
+            <script>
+                atOptions = {
+                    'key' : '04ca0e43bb08c76c73cbce7ede97e1ad',
+                    'format' : 'iframe',
+                    'height' : 250,
+                    'width' : 300,
+                    'params' : {}
+                };
+            </script>
+            <script src="https://bauval.org/22/04ca0e43bb08c76c73cbce7ede97e1ad"></script>
+        </div>
+
         {% else %}
         <div class="text-center py-16">
             <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">

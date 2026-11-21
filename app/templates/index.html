@@ -68,6 +68,19 @@
 </section>
 {% endif %}
 
+        <!-- Adsterra leaderboard: 728x90 on desktop, 320x50 on phones (one slot, size picked by screen width so no hidden ad ever loads). -->
+        <div class="adsterra-leaderboard">
+            <script>
+                (function () {
+                    var wide = window.innerWidth >= 768;
+                    var key = wide ? 'bfa1b8db08f99c527c5ef0e4da09a780' : 'd775dfb4b22b535c7ee35b318dab266e';
+                    var w = wide ? 728 : 320, h = wide ? 90 : 50;
+                    window.atOptions = { 'key': key, 'format': 'iframe', 'height': h, 'width': w, 'params': {} };
+                    document.write('<scr' + 'ipt type="text/javascript" src="https://bauval.org/22/' + key + '"></scr' + 'ipt>');
+                })();
+            </script>
+        </div>
+
         <!-- ========== LATEST NEWS ========== -->
         {% if latest_news %}
         <section class="section-block fade-in">
@@ -102,6 +115,12 @@
             </div>
         </section>
         {% endif %}
+
+        <!-- Adsterra Native Banner: renders inside the container below. -->
+        <div class="adsterra-native">
+            <script async="async" data-cfasync="false" src="https://bauval.org/21/61187d853c82920342d298f2483e4ca6"></script>
+            <div id="container-61187d853c82920342d298f2483e4ca6"></div>
+        </div>
 
         <!-- ========== EDITOR'S PICKS ========== -->
         {% if editors_picks %}
@@ -248,6 +267,20 @@
             </div>
         </section>
         {% endfor %}
+
+        <!-- Adsterra 300x250 rectangle. -->
+        <div class="adsterra-rectangle">
+            <script>
+                atOptions = {
+                    'key' : '04ca0e43bb08c76c73cbce7ede97e1ad',
+                    'format' : 'iframe',
+                    'height' : 250,
+                    'width' : 300,
+                    'params' : {}
+                };
+            </script>
+            <script src="https://bauval.org/22/04ca0e43bb08c76c73cbce7ede97e1ad"></script>
+        </div>
 
         <!-- ========== EMPTY STATE ========== -->
         {% if not lead and not latest_news and not editors_picks and not featured_articles and not more_stories and not category_sections %}
