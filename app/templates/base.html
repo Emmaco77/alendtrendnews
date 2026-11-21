@@ -4,10 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="google-site-verification" content="FKuymSRdgEe__rYCoBqemyDN_UBbIMzWC8oJ13oDvZA" />
-    {% if not no_ads %}
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2679279373849535"
-     crossorigin="anonymous"></script>
-    {% endif %}
+    <!-- AdSense removed 2026-11-21: account rejected, replaced by Adsterra (see Social Bar code before </body>). -->
     {% block seo %}
     <meta name="description" content="{{ site_description }}">
     <meta property="og:title" content="{{ site_name }}">
@@ -201,6 +198,8 @@
         });
     })();
     </script>
+    <!-- Adsterra Social Bar: site-wide floating bar ad (publisher code from Adsterra dashboard). -->
+    <script data-cfasync="false" src="https://bauval.org/14/fbcdd1f90901517e858839aedefe32b5"></script>
 
 </body>
 </html>
