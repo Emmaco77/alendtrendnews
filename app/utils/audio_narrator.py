@@ -1733,18 +1733,28 @@ def _extract_intro_duration(turns: list[dict[str, str]]) -> float:
     return 0.0
 
 
-def _cloudinary_url_exists(url: str) -> int:
-    """Quick HEAD check returning Content-Length (>0) if Cloudinary already holds this MP3."""
+def _cloudinary_url_exists(url: str, allow_network: bool = True) -> int:
+    """Fast TTL-cached HEAD check returning Content-Length (>0) if Cloudinary already holds this MP3."""
     if not url:
         return 0
+    from app.utils.ttl_cache import ttl_get, ttl_set
+
+    cache_key = f'cld_audio:{url}'
+    cached_val = ttl_get(cache_key)
+    if cached_val is not None:
+        return int(cached_val)
+    if not allow_network:
+        return 0
+    clen = 0
     try:
         req = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'AlendtrendNewsAudio/1.0'})
-        with urllib.request.urlopen(req, timeout=3.5) as resp:
+        with urllib.request.urlopen(req, timeout=1.8) as resp:
             if 200 <= resp.status < 300:
-                return int(resp.headers.get('Content-Length') or 1)
+                clen = int(resp.headers.get('Content-Length') or 1)
     except Exception:
-        pass
-    return 0
+        clen = 0
+    ttl_set(cache_key, clen, 3600.0 if clen > 1000 else 60.0)
+    return clen
 
 
 def _serve_or_store_podcast(
@@ -1765,6 +1775,7 @@ def _serve_or_store_podcast(
         upload_bytes_to_cloudinary,
         cloudinary_cached_audio_url,
     )
+    from app.utils.ttl_cache import ttl_set
 
     extras = extra_fields or {}
     cache_filename = os.path.basename(object_key)
@@ -1806,9 +1817,11 @@ def _serve_or_store_podcast(
         }
 
     # 2. Permanent Cloudinary CDN hit (survives Render restarts/redeploys!)
+    # On intro_only requests, only use already-known positive TTL cache hits so playback never stalls on remote 404 HEAD.
+    cloud_candidate = None
     if is_cloudinary_configured():
         cloud_candidate = cloudinary_cached_audio_url(public_id, folder='alendtrend_audio')
-        clen = _cloudinary_url_exists(cloud_candidate) if cloud_candidate else 0
+        clen = _cloudinary_url_exists(cloud_candidate, allow_network=(not intro_only)) if cloud_candidate else 0
         if clen > 1000:
             cached_dur = max(12.0, clen / 6000.0) if clen > 10000 else float(est_seconds)
             return {
@@ -1861,6 +1874,9 @@ def _serve_or_store_podcast(
             if up and up.get('url'):
                 final_url = up['url']
                 storage_kind = 'cloudinary'
+                if cloud_candidate:
+                    ttl_set(f'cld_audio:{cloud_candidate}', len(mp3_bytes), 3600.0)
+                ttl_set(f'cld_audio:{final_url}', len(mp3_bytes), 3600.0)
         except Exception:
             pass
 

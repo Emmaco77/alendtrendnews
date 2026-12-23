@@ -955,9 +955,17 @@ def ai_newsroom_status():
 @admin_required
 def ai_newsroom_batch_step(job_id):
     """Fallback step-pump if the background thread hasn't advanced a running job recently."""
-    from app.utils.ai_newsroom import process_batch_job_step
-    res = process_batch_job_step(job_id, concurrency=2)
-    return jsonify(res), (200 if res.get('ok') else 500)
+    from app.models.ai_news import AIBatchJob
+    from app.utils.ai_newsroom import is_batch_thread_active, launch_background_batch_thread
+
+    job = db.session.get(AIBatchJob, job_id)
+    if not job:
+        return jsonify({'ok': False, 'done': True, 'error': 'Job not found.'}), 404
+    if job.status != 'running':
+        return jsonify({'ok': True, 'done': True, 'job': job.to_dict()}), 200
+    if not is_batch_thread_active(job_id):
+        launch_background_batch_thread(current_app._get_current_object(), job_id)
+    return jsonify({'ok': True, 'done': False, 'job': job.to_dict()}), 200
 
 
 @admin_bp.route('/ai-newsroom/batch/<int:job_id>/stop', methods=['POST'])

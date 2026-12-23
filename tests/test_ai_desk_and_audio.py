@@ -104,22 +104,29 @@ def test_audio_api_synthesis_and_range_streaming(app):
     assert r_v.status_code == 200
     assert r_v.get_json()['ok'] is True
 
-    # Briefing feed API
-    r_b = client.get('/api/audio/briefing')
+    # Briefing feed API (must expose both tracks for player.js and items)
+    r_b = client.get('/api/audio/briefing?category=business&limit=5')
     assert r_b.status_code == 200
-    items = r_b.get_json()['items']
-    assert len(items) == 1
-    assert items[0]['slug'] == 'cbn-digital-payment-infrastructure-nigeria'
+    b_json = r_b.get_json()
+    assert len(b_json['tracks']) == 1
+    assert len(b_json['items']) == 1
+    assert b_json['tracks'][0]['slug'] == 'cbn-digital-payment-infrastructure-nigeria'
 
     fake_mp3 = b'ID3' + (b'\xff\xfb\x90\x00' * 1500)
     with patch('app.utils.audio_narrator.synthesize_podcast_mp3', return_value=(fake_mp3, 42.0)):
-        # Instant 2-turn intro stage
-        r_intro = client.get('/api/audio/article/cbn-digital-payment-infrastructure-nigeria?intro_only=1')
+        # Fast cache-only probe (?cached=1 sent by player.js on page load)
+        r_probe = client.get('/api/audio/article/cbn-digital-payment-infrastructure-nigeria?cached=1')
+        assert r_probe.status_code == 200
+        assert r_probe.get_json()['cached'] is False
+
+        # Instant 2-turn intro stage (?stage=intro sent by player.js on Play click)
+        r_intro = client.get('/api/audio/article/cbn-digital-payment-infrastructure-nigeria?stage=intro')
         assert r_intro.status_code == 200
         j_intro = r_intro.get_json()
         assert j_intro['ok'] is True
         assert j_intro['stage'] == 'intro'
         assert j_intro['audio_url'].startswith('data:audio/mpeg;base64,')
+        assert 'no-store' in r_intro.headers.get('Cache-Control', '')
 
         # Full podcast synthesis + local disk cache
         r_full = client.get('/api/audio/article/cbn-digital-payment-infrastructure-nigeria')
@@ -129,13 +136,26 @@ def test_audio_api_synthesis_and_range_streaming(app):
         assert j_full['stage'] == 'full'
         assert j_full['audio_url'].startswith('/api/audio/stream/')
 
+        # Subsequent ?cached=1 probe must hit cache immediately
+        r_probe_hit = client.get('/api/audio/article/cbn-digital-payment-infrastructure-nigeria?cached=1')
+        assert r_probe_hit.status_code == 200
+        assert r_probe_hit.get_json()['cached'] is True
+
         # Range request seeking on streamed MP3
         r_range = client.get(j_full['audio_url'], headers={'Range': 'bytes=0-127'})
         assert r_range.status_code == 206
         assert len(r_range.data) == 128
         assert r_range.headers['Accept-Ranges'] == 'bytes'
 
-        # Daily roundup endpoint
+        # Daily roundup endpoint (?cached=1, ?stage=intro, and full)
+        r_rprobe = client.get('/api/audio/roundup?cached=1')
+        assert r_rprobe.status_code == 200
+        assert r_rprobe.get_json()['cached'] is False
+
+        r_rintro = client.get('/api/audio/roundup?stage=intro')
+        assert r_rintro.status_code == 200
+        assert r_rintro.get_json()['stage'] == 'intro'
+
         r_round = client.get('/api/audio/roundup')
         assert r_round.status_code == 200
         assert r_round.get_json()['ok'] is True

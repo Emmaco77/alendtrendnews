@@ -253,6 +253,7 @@ def audio_voices():
     return jsonify({
         'ok': True,
         'default': DEFAULT_VOICE_ID,
+        'default_voice': DEFAULT_VOICE_ID,
         'voices': VOICE_CATALOG,
     })
 
@@ -260,16 +261,23 @@ def audio_voices():
 @api_bp.route('/audio/briefing')
 def audio_briefing_feed():
     """Return latest published stories formatted for the Audio Hub episode queue."""
-    from sqlalchemy.orm import defer
-    from app.utils.audio_narrator import estimate_audio_duration, format_duration
+    from sqlalchemy import and_, or_
+    from sqlalchemy.orm import defer, joinedload
+    from app.utils.audio_narrator import DEFAULT_VOICE_ID, VOICE_CATALOG, estimate_audio_duration, format_duration
 
-    desk = (request.args.get('desk') or '').strip().lower()
+    desk = (request.args.get('category') or request.args.get('desk') or '').strip().lower()
+    before = request.args.get('before', type=int)
     offset = max(0, request.args.get('offset', 0, type=int))
     limit = max(1, min(request.args.get('limit', 12, type=int), 30))
 
     q = (
         Article.query
-        .options(defer(Article.content_blocks), defer(Article.searchable_text), defer(Article.ai_bullets))
+        .options(
+            joinedload(Article.category),
+            defer(Article.content_blocks),
+            defer(Article.searchable_text),
+            defer(Article.ai_bullets),
+        )
         .filter(Article.status == 'published')
     )
     if desk and desk != 'all':
@@ -277,43 +285,77 @@ def audio_briefing_feed():
         if cat:
             q = q.filter(Article.category_id == cat.id)
 
-    rows = q.order_by(Article.published_at.desc()).offset(offset).limit(limit + 1).all()
+    if before:
+        cursor_row = db.session.query(Article.id, Article.published_at).filter_by(id=before).first()
+        if cursor_row and cursor_row[1]:
+            q = q.filter(or_(
+                Article.published_at < cursor_row[1],
+                and_(Article.published_at == cursor_row[1], Article.id < cursor_row[0]),
+            ))
+        rows = q.order_by(Article.published_at.desc(), Article.id.desc()).limit(limit + 1).all()
+    else:
+        rows = q.order_by(Article.published_at.desc(), Article.id.desc()).offset(offset).limit(limit + 1).all()
+
     has_more = len(rows) > limit
     rows = rows[:limit]
 
-    items = []
+    tracks = []
+    total_brief_sec = 0
     for a in rows:
-        est = estimate_audio_duration(a)
-        items.append({
+        full_sec = estimate_audio_duration(a, mode='full')
+        brief_sec = estimate_audio_duration(a, mode='brief')
+        total_brief_sec += brief_sec
+        tracks.append({
             'id': a.id,
             'slug': a.slug,
             'title': a.display_title,
-            'summary': a.get_excerpt(160),
+            'summary': a.get_excerpt(190),
             'category': a.category.name if a.category else 'News',
+            'category_slug': a.category.slug if a.category else 'news',
             'image': a.featured_image or '',
             'published_ago': time_ago_str(a.published_at) if a.published_at else '',
-            'duration_seconds': est,
-            'duration_label': format_duration(est),
+            'duration_seconds': full_sec,
+            'duration_label': format_duration(full_sec),
+            'brief_seconds': brief_sec,
+            'brief_label': format_duration(brief_sec),
             'url': f'/article/{a.slug}',
         })
 
     return jsonify({
         'ok': True,
-        'items': items,
+        'count': len(tracks),
+        'tracks': tracks,
+        'items': tracks,
         'has_more': has_more,
-        'next_offset': offset + len(items),
+        'next_offset': offset + len(tracks),
+        'total_brief_seconds': total_brief_sec,
+        'total_brief_label': format_duration(total_brief_sec),
+        'default_voice': DEFAULT_VOICE_ID,
+        'voices': VOICE_CATALOG,
     })
 
 
 @api_bp.route('/audio/article/<slug>')
 def audio_article(slug):
     """Synthesize or serve cached two-host Maya & Andrew podcast for an individual story."""
+    from app.models.setting import SiteSetting
     from app.utils.audio_narrator import get_or_generate_article_audio
+
+    if SiteSetting.get_all().get('enable_audio_briefing', '1') != '1':
+        return jsonify({'ok': False, 'error': 'Audio narration is currently disabled.'}), 404
 
     article = Article.query.filter_by(slug=slug, status='published').first_or_404()
     mode = (request.args.get('mode') or 'full').strip().lower()
-    cache_only = request.args.get('cache_only') in ('1', 'true', 'yes')
-    intro_only = request.args.get('intro_only') in ('1', 'true', 'yes')
+    if mode not in ('full', 'brief'):
+        mode = 'full'
+    cache_only = (
+        request.args.get('cached') == '1'
+        or request.args.get('cache_only') in ('1', 'true', 'yes')
+    )
+    intro_only = (not cache_only) and (
+        request.args.get('stage') == 'intro'
+        or request.args.get('intro_only') in ('1', 'true', 'yes')
+    )
 
     try:
         res = get_or_generate_article_audio(
@@ -322,20 +364,43 @@ def audio_article(slug):
             cache_only=cache_only,
             intro_only=intro_only,
         )
-        status_code = 200 if res.get('ok') or cache_only else 500
-        return jsonify(res), status_code
+        if cache_only and not res.get('ok'):
+            resp = jsonify(res)
+            resp.headers['Cache-Control'] = 'no-store'
+            return resp, 200
+        if not res.get('ok'):
+            return jsonify(res), 400
+        res.update({
+            'slug': article.slug,
+            'title': article.display_title,
+            'category': article.category.name if article.category else 'News',
+            'image': article.featured_image or '',
+        })
+        resp = jsonify(res)
+        resp.headers['Cache-Control'] = 'no-store' if res.get('stage') == 'intro' else 'public, max-age=3600'
+        return resp, 200
     except Exception as exc:
-        return jsonify({'ok': False, 'error': f'Audio synthesis failed: {str(exc)[:140]}'}), 500
+        return jsonify({'ok': False, 'error': f'Audio synthesis failed: {str(exc)[:140]}'}), 503
 
 
 @api_bp.route('/audio/roundup')
 def audio_roundup():
     """Synthesize or serve cached multi-story Daily Newsroom Podcast roundup."""
+    from app.models.setting import SiteSetting
     from app.utils.audio_narrator import get_or_generate_daily_roundup_audio
 
+    if SiteSetting.get_all().get('enable_audio_briefing', '1') != '1':
+        return jsonify({'ok': False, 'error': 'Audio podcasts are currently disabled.'}), 404
+
     desk = (request.args.get('desk') or '').strip().lower()
-    cache_only = request.args.get('cache_only') in ('1', 'true', 'yes')
-    intro_only = request.args.get('intro_only') in ('1', 'true', 'yes')
+    cache_only = (
+        request.args.get('cached') == '1'
+        or request.args.get('cache_only') in ('1', 'true', 'yes')
+    )
+    intro_only = (not cache_only) and (
+        request.args.get('stage') == 'intro'
+        or request.args.get('intro_only') in ('1', 'true', 'yes')
+    )
 
     q = Article.query.filter(Article.status == 'published')
     desk_name = ''
@@ -345,7 +410,7 @@ def audio_roundup():
             q = q.filter(Article.category_id == cat.id)
             desk_name = cat.name
 
-    stories = q.order_by(Article.published_at.desc()).limit(5).all()
+    stories = q.order_by(Article.published_at.desc(), Article.id.desc()).limit(5).all()
     if not stories:
         return jsonify({'ok': False, 'error': 'No published stories available for podcast roundup.'}), 404
 
@@ -357,10 +422,17 @@ def audio_roundup():
             cache_only=cache_only,
             intro_only=intro_only,
         )
-        status_code = 200 if res.get('ok') or cache_only else 500
-        return jsonify(res), status_code
+        if cache_only and not res.get('ok'):
+            resp = jsonify(res)
+            resp.headers['Cache-Control'] = 'no-store'
+            return resp, 200
+        if not res.get('ok'):
+            return jsonify(res), 400
+        resp = jsonify(res)
+        resp.headers['Cache-Control'] = 'no-store' if res.get('stage') == 'intro' else 'public, max-age=120'
+        return resp, 200
     except Exception as exc:
-        return jsonify({'ok': False, 'error': f'Roundup synthesis failed: {str(exc)[:140]}'}), 500
+        return jsonify({'ok': False, 'error': f'Roundup synthesis failed: {str(exc)[:140]}'}), 503
 
 
 @api_bp.route('/audio/stream/<path:filename>')

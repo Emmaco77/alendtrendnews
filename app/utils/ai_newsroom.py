@@ -5316,6 +5316,14 @@ _ACTIVE_BATCH_THREADS: dict[int, bool] = {}
 _ACTIVE_BATCH_LOCK = None
 
 
+def is_batch_thread_active(job_id: int) -> bool:
+    """Return True if a local Render background worker thread is already pumping `job_id`."""
+    if _ACTIVE_BATCH_LOCK is None:
+        return bool(_ACTIVE_BATCH_THREADS.get(job_id))
+    with _ACTIVE_BATCH_LOCK:
+        return bool(_ACTIVE_BATCH_THREADS.get(job_id))
+
+
 def launch_background_batch_thread(flask_app, job_id: int) -> bool:
     """
     Launch a daemon background thread inside Render's persistent gunicorn process
@@ -5331,6 +5339,7 @@ def launch_background_batch_thread(flask_app, job_id: int) -> bool:
         _ACTIVE_BATCH_THREADS[job_id] = True
 
     def _runner():
+        from app.extensions import db
         try:
             with flask_app.app_context():
                 for _ in range(30):
@@ -5339,8 +5348,22 @@ def launch_background_batch_thread(flask_app, job_id: int) -> bool:
                         break
                     time.sleep(0.25)
         except Exception:
-            pass
+            try:
+                with flask_app.app_context():
+                    from app.models.ai_news import AIBatchJob
+                    j = db.session.get(AIBatchJob, job_id)
+                    if j and j.status == "running":
+                        j.append_event("Background worker paused briefly; will resume automatically.", "warning")
+                        j.updated_at = datetime.now(timezone.utc)
+                        db.session.commit()
+            except Exception:
+                pass
         finally:
+            try:
+                with flask_app.app_context():
+                    db.session.remove()
+            except Exception:
+                pass
             with _ACTIVE_BATCH_LOCK:
                 _ACTIVE_BATCH_THREADS.pop(job_id, None)
 
