@@ -33,6 +33,7 @@
     <!-- Styles -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/site-fixes.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/audio-studio.css') }}">
     
     {% block extra_head %}{% endblock %}
 </head>
@@ -105,6 +106,9 @@
     
     <!-- Scripts -->
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% if enable_audio_briefing %}
+    <script src="{{ url_for('static', filename='js/player.js') }}" defer></script>
+    {% endif %}
     {% block extra_scripts %}{% endblock %}
     
     <!-- Auto-dismiss flash messages -->

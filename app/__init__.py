@@ -48,6 +48,8 @@ def create_app(config_name=None):
         client_kwargs={'scope': 'openid email profile'},
         )
     csrf.exempt('app.blueprints.admin.routes.upload_media')
+    csrf.exempt('app.blueprints.api.routes.cron_ai_tick')
+    csrf.exempt('app.blueprints.api.routes.cron_ai_worker')
     
     # Configure login manager
     login_manager.init_app(app)
@@ -57,7 +59,7 @@ def create_app(config_name=None):
     
     # Import models so they're registered with SQLAlchemy
     with app.app_context():
-        from app.models import user, article, category, media, revision
+        from app.models import user, article, category, media, revision, setting, ai_news
     
     # User loader for Flask-Login
     @login_manager.user_loader
@@ -94,14 +96,17 @@ def create_app(config_name=None):
     def inject_globals():
         from app.models.category import Category
         from app.models.article import Article
+        from app.models.setting import SiteSetting
+        from sqlalchemy.orm import defer
         from datetime import datetime, timezone
         
         now = datetime.now(timezone.utc)
         now_str = now.strftime('%Y-%m-%d %H:%M:%S')
         
-        # Breaking news for all pages
+        # Breaking news for all pages (defer heavy JSON/text columns to save Supabase egress)
         breaking_raw = (
             Article.query
+            .options(defer(Article.content_blocks), defer(Article.searchable_text), defer(Article.ai_bullets))
             .filter(Article.status == 'published')
             .filter(Article.is_breaking == True)
             .filter(Article.breaking_until.isnot(None))
@@ -119,6 +124,10 @@ def create_app(config_name=None):
                     breaking.append(article)
             except:
                 pass
+        try:
+            site_settings = SiteSetting.get_all()
+        except Exception:
+            site_settings = dict(SiteSetting.DEFAULTS)
         return {
             'site_name': app.config['SITE_NAME'],
             'site_url': app.config.get('SITE_URL', 'https://alendtrendnews.com'),
@@ -126,16 +135,22 @@ def create_app(config_name=None):
             'categories': Category.query.filter_by(is_active=True).order_by(Category.name).all(),
             'current_year': datetime.utcnow().year,
             'current_datetime': datetime.utcnow(),
-            'breaking': breaking,  # ← ADD THIS
+            'breaking': breaking,
+            'site_settings': site_settings,
+            'enable_audio_briefing': str(site_settings.get('enable_audio_briefing', '1')).strip() != '0',
             }
     
     # Template filters
     from app.utils.helpers import format_datetime, time_ago, make_excerpt, strip_html, reading_time
+    from app.utils.audio_narrator import estimate_audio_duration, format_duration
     app.template_filter('datetime')(format_datetime)
     app.template_filter('timeago')(time_ago)
     app.template_filter('excerpt')(make_excerpt)
     app.template_filter('striptags')(strip_html)
     app.template_filter('reading_time')(reading_time)
+    app.template_filter('audio_seconds')(lambda art: estimate_audio_duration(art))
+    app.template_filter('audio_duration')(lambda art: format_duration(estimate_audio_duration(art)))
+    app.template_filter('fmt_duration')(format_duration)
     
     # Error handlers
     register_error_handlers(app)

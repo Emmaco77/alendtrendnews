@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+{% block title %}Audio &amp; Daily News Podcasts{% endblock %}
+{% block seo %}
+{%- set _audio_desc = 'Listen to ' ~ site_name ~ ' Audio — daily two-host news roundups and studio podcast conversations covering Nigeria, Africa, and world affairs.' -%}
+<meta name="description" content="{{ _audio_desc }}">
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Audio &amp; Daily News Podcasts | {{ site_name }}">
+<meta property="og:description" content="{{ _audio_desc }}">
+<meta property="og:url" content="{{ site_url }}{{ request.path }}">
+<meta property="og:image" content="{{ site_url }}/static/images/logo.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Audio &amp; Daily News Podcasts | {{ site_name }}">
+<meta name="twitter:description" content="{{ _audio_desc }}">
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "PodcastSeries",
+    "name": {{ (site_name ~ ' Audio') | tojson }},
+    "description": {{ _audio_desc | tojson }},
+    "url": {{ (site_url ~ '/audio') | tojson }},
+    "inLanguage": "en",
+    "publisher": {
+        "@type": "Organization",
+        "name": {{ site_name | tojson }},
+        "url": {{ site_url | tojson }}
+    }
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<div class="atn-audio-page">
+    <!-- Editorial Studio Hero -->
+    <section class="atn-audio-hero" aria-label="{{ site_name }} Audio Podcasts">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="atn-audio-hero-head">
+                <div class="atn-audio-hero-copy">
+                    <div class="atn-audio-kicker">
+                        <span class="atn-audio-badge">STUDIO AUDIO</span>
+                        <span class="atn-audio-hosts">Maya &amp; Andrew</span>
+                    </div>
+                    <h1>The listening room</h1>
+                    <p>Stream today's two-host newsroom roundup or tap any story below for a full conversational deep dive.</p>
+                </div>
+                {% if audio_briefing %}
+                <button type="button" class="atn-audio-playall" id="audio-play-all-btn" hidden>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
+                    <span>Play Daily Show</span>
+                </button>
+                {% endif %}
+            </div>
+
+            {% if audio_briefing %}
+            <div class="atn-audio-deck-wrap">
+                {% set audio_hub = true %}
+                {% set is_roundup = true %}
+                {% include 'partials/player.html' %}
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- Desk Filter Strip -->
+    <nav class="atn-audio-desks" aria-label="Filter audio by news desk">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 atn-audio-desks-inner">
+            <a href="{{ url_for('main.audio') }}" class="atn-audio-desk-link{% if not active_desk %} is-active{% endif %}">All Desks</a>
+            {% for desk in audio_desks %}
+            <a href="{{ url_for('main.audio', desk=desk.slug) }}" class="atn-audio-desk-link{% if active_desk == desk.slug %} is-active{% endif %}">{{ desk.name }}</a>
+            {% endfor %}
+        </div>
+    </nav>
+
+    <!-- Episode Queue -->
+    <section class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 atn-audio-queue" aria-label="Story deep-dive podcasts">
+        <div class="atn-audio-queue-head">
+            <h2>{% if active_desk %}{{ active_desk|title }} Episodes{% else %}Latest Story Episodes{% endif %}</h2>
+            <label class="queue-option"><input type="checkbox" id="auto-next" checked> Continuous play</label>
+        </div>
+
+        <ol class="audio-ep-list">
+            {% for item in audio_briefing %}
+            <li class="audio-ep-card" data-ep-index="{{ loop.index0 }}">
+                <div class="audio-ep-thumb">
+                    {% if item.image %}
+                    <img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">
+                    {% else %}
+                    <div class="audio-ep-thumb-fallback" aria-hidden="true"><span>ATN</span></div>
+                    {% endif %}
+                    <span class="audio-ep-eq-overlay" aria-hidden="true">
+                        <span class="voice-eq"><i></i><i></i><i></i></span>
+                    </span>
+                    <span class="audio-ep-dur-pill" hidden></span>
+                </div>
+
+                <div class="audio-ep-body">
+                    <div class="audio-ep-meta">
+                        <span class="audio-ep-cat">{{ item.category }}</span>
+                        {% if item.published_ago %}
+                        <span class="audio-ep-sep" aria-hidden="true">&middot;</span>
+                        <span class="audio-ep-time">{{ item.published_ago }}</span>
+                        {% endif %}
+                    </div>
+                    <h3 id="headline-{{ loop.index }}">
+                        <a href="{{ url_for('main.article', slug=item.slug) }}">{{ item.title }}</a>
+                    </h3>
+                    <p>{{ item.summary }}</p>
+                    <div class="audio-ep-actions">
+                        <button type="button"
+                                class="audio-ep-playbtn"
+                                data-track="{{ loop.index0 }}"
+                                aria-pressed="false"
+                                aria-describedby="headline-{{ loop.index }}">
+                            <svg class="ep-ico-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
+                            <svg class="ep-ico-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4.5" height="16" rx="1"/><rect x="13.5" y="4" width="4.5" height="16" rx="1"/></svg>
+                            <span class="ep-btn-label">Listen</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="audio-ep-progress" aria-hidden="true">
+                    <span class="audio-ep-progress-fill"></span>
+                </div>
+            </li>
+            {% else %}
+            <li class="audio-ep-empty">
+                <p>No episodes available in this desk yet.</p>
+            </li>
+            {% endfor %}
+        </ol>
+
+        {% if audio_briefing %}
+        <div class="atn-queue-footer">
+            <button type="button" id="more-episodes" class="queue-more">Load more episodes</button>
+            <p id="queue-state" role="status"></p>
+        </div>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

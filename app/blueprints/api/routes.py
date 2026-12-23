@@ -240,3 +240,231 @@ def time_ago_str(dt):
     elif seconds < 604800:
         return f'{int(seconds // 86400)}d ago'
     return dt.strftime('%b %d')
+
+
+# ===================================================================
+# AI AUDIO PODCAST STUDIO API
+# ===================================================================
+
+@api_bp.route('/audio/voices')
+def audio_voices():
+    """Return available neural podcast hosts (Maya & Andrew HD)."""
+    from app.utils.audio_narrator import VOICE_CATALOG, DEFAULT_VOICE_ID
+    return jsonify({
+        'ok': True,
+        'default': DEFAULT_VOICE_ID,
+        'voices': VOICE_CATALOG,
+    })
+
+
+@api_bp.route('/audio/briefing')
+def audio_briefing_feed():
+    """Return latest published stories formatted for the Audio Hub episode queue."""
+    from sqlalchemy.orm import defer
+    from app.utils.audio_narrator import estimate_audio_duration, format_duration
+
+    desk = (request.args.get('desk') or '').strip().lower()
+    offset = max(0, request.args.get('offset', 0, type=int))
+    limit = max(1, min(request.args.get('limit', 12, type=int), 30))
+
+    q = (
+        Article.query
+        .options(defer(Article.content_blocks), defer(Article.searchable_text), defer(Article.ai_bullets))
+        .filter(Article.status == 'published')
+    )
+    if desk and desk != 'all':
+        cat = Category.query.filter(db.func.lower(Category.slug) == desk).first()
+        if cat:
+            q = q.filter(Article.category_id == cat.id)
+
+    rows = q.order_by(Article.published_at.desc()).offset(offset).limit(limit + 1).all()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+
+    items = []
+    for a in rows:
+        est = estimate_audio_duration(a)
+        items.append({
+            'id': a.id,
+            'slug': a.slug,
+            'title': a.display_title,
+            'summary': a.get_excerpt(160),
+            'category': a.category.name if a.category else 'News',
+            'image': a.featured_image or '',
+            'published_ago': time_ago_str(a.published_at) if a.published_at else '',
+            'duration_seconds': est,
+            'duration_label': format_duration(est),
+            'url': f'/article/{a.slug}',
+        })
+
+    return jsonify({
+        'ok': True,
+        'items': items,
+        'has_more': has_more,
+        'next_offset': offset + len(items),
+    })
+
+
+@api_bp.route('/audio/article/<slug>')
+def audio_article(slug):
+    """Synthesize or serve cached two-host Maya & Andrew podcast for an individual story."""
+    from app.utils.audio_narrator import get_or_generate_article_audio
+
+    article = Article.query.filter_by(slug=slug, status='published').first_or_404()
+    mode = (request.args.get('mode') or 'full').strip().lower()
+    cache_only = request.args.get('cache_only') in ('1', 'true', 'yes')
+    intro_only = request.args.get('intro_only') in ('1', 'true', 'yes')
+
+    try:
+        res = get_or_generate_article_audio(
+            article,
+            mode=mode,
+            cache_only=cache_only,
+            intro_only=intro_only,
+        )
+        status_code = 200 if res.get('ok') or cache_only else 500
+        return jsonify(res), status_code
+    except Exception as exc:
+        return jsonify({'ok': False, 'error': f'Audio synthesis failed: {str(exc)[:140]}'}), 500
+
+
+@api_bp.route('/audio/roundup')
+def audio_roundup():
+    """Synthesize or serve cached multi-story Daily Newsroom Podcast roundup."""
+    from app.utils.audio_narrator import get_or_generate_daily_roundup_audio
+
+    desk = (request.args.get('desk') or '').strip().lower()
+    cache_only = request.args.get('cache_only') in ('1', 'true', 'yes')
+    intro_only = request.args.get('intro_only') in ('1', 'true', 'yes')
+
+    q = Article.query.filter(Article.status == 'published')
+    desk_name = ''
+    if desk and desk != 'all':
+        cat = Category.query.filter(db.func.lower(Category.slug) == desk).first()
+        if cat:
+            q = q.filter(Article.category_id == cat.id)
+            desk_name = cat.name
+
+    stories = q.order_by(Article.published_at.desc()).limit(5).all()
+    if not stories:
+        return jsonify({'ok': False, 'error': 'No published stories available for podcast roundup.'}), 404
+
+    try:
+        res = get_or_generate_daily_roundup_audio(
+            stories,
+            desk_slug=desk,
+            desk_name=desk_name,
+            cache_only=cache_only,
+            intro_only=intro_only,
+        )
+        status_code = 200 if res.get('ok') or cache_only else 500
+        return jsonify(res), status_code
+    except Exception as exc:
+        return jsonify({'ok': False, 'error': f'Roundup synthesis failed: {str(exc)[:140]}'}), 500
+
+
+@api_bp.route('/audio/stream/<path:filename>')
+def audio_stream(filename):
+    """Serve cached MP3 audio from local Render disk with full HTTP Range support for instant seeking."""
+    import os
+    from flask import Response, abort
+    from app.utils.audio_narrator import get_audio_cache_path
+
+    safe_name = os.path.basename(filename)
+    if not safe_name.endswith('.mp3'):
+        abort(404)
+    path = get_audio_cache_path(safe_name)
+    if not os.path.isfile(path):
+        abort(404)
+
+    file_size = os.path.getsize(path)
+    range_header = request.headers.get('Range')
+    if range_header and range_header.startswith('bytes='):
+        try:
+            byte_range = range_header.split('=', 1)[1].split(',')[0].strip()
+            start_str, end_str = byte_range.split('-', 1)
+            start = int(start_str) if start_str else 0
+            end = int(end_str) if end_str else file_size - 1
+            start = max(0, min(start, file_size - 1))
+            end = max(start, min(end, file_size - 1))
+            length = end - start + 1
+            with open(path, 'rb') as f:
+                f.seek(start)
+                chunk = f.read(length)
+            resp = Response(chunk, 206, mimetype='audio/mpeg', direct_passthrough=True)
+            resp.headers['Content-Range'] = f'bytes {start}-{end}/{file_size}'
+            resp.headers['Accept-Ranges'] = 'bytes'
+            resp.headers['Content-Length'] = str(length)
+            resp.headers['Cache-Control'] = 'public, max-age=604800'
+            return resp
+        except Exception:
+            pass
+
+    with open(path, 'rb') as f:
+        data = f.read()
+    resp = Response(data, 200, mimetype='audio/mpeg')
+    resp.headers['Accept-Ranges'] = 'bytes'
+    resp.headers['Content-Length'] = str(file_size)
+    resp.headers['Cache-Control'] = 'public, max-age=604800'
+    return resp
+
+
+# ===================================================================
+# AI NEWS DESK CRON & BACKGROUND WORKER ENDPOINTS
+# ===================================================================
+
+def _authorize_cron_request() -> bool:
+    import os, hmac
+    from app.utils.ai_newsroom import compute_worker_signature
+
+    secret = (os.getenv('CRON_SECRET') or '').strip()
+    auth = (request.headers.get('Authorization') or '').strip()
+    token = (request.args.get('token') or request.headers.get('X-Cron-Secret') or '').strip()
+    sig = (request.headers.get('X-Alendtrend-Signature') or '').strip()
+
+    if sig:
+        raw_body = request.get_data(as_text=True) or ''
+        expected = compute_worker_signature(raw_body)
+        if hmac.compare_digest(sig, expected):
+            return True
+    if secret:
+        if token and hmac.compare_digest(token, secret):
+            return True
+        if auth == f'Bearer {secret}':
+            return True
+        return False
+    # If CRON_SECRET is not set yet, allow authenticated admins or same-origin internal pings
+    return current_user.is_authenticated and current_user.role == 'admin'
+
+
+@api_bp.route('/cron/ai-tick', methods=['GET', 'POST'])
+def cron_ai_tick():
+    """Scheduled automation tick: runs due AI News Desk batches and 12-hour DB pruning."""
+    from flask import current_app
+    from app.utils.ai_newsroom import run_scheduler_tick, launch_background_batch_thread
+
+    if not _authorize_cron_request():
+        return jsonify({'ok': False, 'error': 'Unauthorized'}), 401
+
+    force = request.args.get('force') in ('1', 'true', 'yes')
+    res = run_scheduler_tick(force_scheduled=force, site_origin=request.url_root.rstrip('/'))
+    job = res.get('job') or {}
+    if job.get('id') and job.get('status') == 'running' and not res.get('done'):
+        launch_background_batch_thread(current_app._get_current_object(), int(job['id']))
+    return jsonify(res)
+
+
+@api_bp.route('/cron/ai-worker', methods=['POST'])
+def cron_ai_worker():
+    """Advance an active AIBatchJob step (can be pinged by external scheduler or internal worker)."""
+    from app.utils.ai_newsroom import process_batch_job_step
+
+    if not _authorize_cron_request():
+        return jsonify({'ok': False, 'error': 'Unauthorized'}), 401
+
+    payload = request.get_json(silent=True) or {}
+    job_id = payload.get('job_id') or request.args.get('job_id', type=int)
+    if not job_id:
+        return jsonify({'ok': False, 'error': 'job_id is required'}), 400
+    res = process_batch_job_step(int(job_id), concurrency=2)
+    return jsonify(res)

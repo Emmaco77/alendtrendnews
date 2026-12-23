@@ -224,48 +224,116 @@ class Article(db.Model):
         )
         return revision
     
+    def _blocks_loaded(self):
+        """Return content_blocks only if already loaded (prevents N+1 lazy fetches on deferred listing queries)."""
+        from sqlalchemy import inspect as sa_inspect
+        try:
+            if 'content_blocks' in sa_inspect(self).unloaded:
+                return None
+        except Exception:
+            pass
+        return self.content_blocks
+
+    @property
+    def public_content_blocks(self):
+        from app.utils.story_quality import public_story_blocks
+        return list(public_story_blocks(self.content_blocks))
+
+    @property
+    def display_title(self):
+        from app.utils.story_quality import strip_wire_headline_prefix
+        return strip_wire_headline_prefix(self.title)
+
+    @property
+    def display_subtitle(self):
+        from app.utils.story_quality import scrub_editorial_paragraph
+        return scrub_editorial_paragraph(self.subtitle or '')
+
+    @property
+    def public_tags(self):
+        from app.utils.story_quality import sanitize_article_tags
+        cat_name = self.category.name if self.category else ''
+        return sanitize_article_tags(self.ai_tags, category_name=cat_name, title=self.title)
+
+    @property
+    def clean_at_a_glance(self):
+        from app.utils.story_quality import build_clean_at_a_glance
+        return build_clean_at_a_glance(
+            headline=self.display_title,
+            subtitle=self.display_subtitle,
+            raw_summary=self.ai_summary or '',
+            raw_bullets=self.ai_bullets or [],
+            blocks=self.public_content_blocks,
+        )
+
+    @property
+    def has_video(self):
+        blocks = self._blocks_loaded()
+        if not blocks:
+            return False
+        from app.utils.story_quality import is_unplayable_video_url
+        return any(
+            isinstance(b, dict)
+            and b.get('type') == 'video'
+            and not is_unplayable_video_url(b.get('url'))
+            for b in blocks
+        )
+
     def get_excerpt(self, length=160):
-        """Get plain text excerpt from content blocks, stripped of HTML."""
+        """Get plain text excerpt without triggering lazy loads on deferred content_blocks."""
         if self.ai_summary:
-            return self.ai_summary[:length]
+            summary = self.ai_summary.strip()
+            if len(summary) > length:
+                return summary[:length].rsplit(' ', 1)[0] + '...'
+            return summary
+        if self.subtitle:
+            sub = self.subtitle.strip()
+            if len(sub) > length:
+                return sub[:length].rsplit(' ', 1)[0] + '...'
+            return sub
+        blocks = self._blocks_loaded()
         text = ''
-        if self.content_blocks:
-            for block in self.content_blocks:
-                if block.get('type') in ('paragraph', 'text'):
-                    text += block.get('content', '') + ' '
+        if blocks:
+            for block in blocks:
+                if isinstance(block, dict) and block.get('type') in ('paragraph', 'text'):
+                    text += (block.get('content', '') or '') + ' '
                 if len(text) >= length:
                     break
-        # Strip HTML tags
-        from bleach import clean
-        text = clean(text, tags=[], strip=True)
-        
-        if len(text) > length:
-            return text[:length].rsplit(' ', 1)[0] + '...'
-        return text.strip() or self.subtitle or ''
-    
+        if text:
+            from bleach import clean
+            text = clean(text, tags=[], strip=True)
+            if len(text) > length:
+                return text[:length].rsplit(' ', 1)[0] + '...'
+            return text.strip()
+        return self.subtitle or ''
+
     def get_reading_time(self):
-        """Calculate reading time."""
+        """Calculate reading time without forcing a lazy load when content_blocks is deferred."""
+        blocks = self._blocks_loaded()
+        if not blocks:
+            return '3 min read'
         word_count = 0
-        if self.content_blocks:
-            for block in self.content_blocks:
-                if block.get('type') in ('paragraph', 'text', 'heading'):
-                    word_count += len(block.get('content', '').split())
-                elif block.get('type') == 'list':
-                    items = block.get('items', [])
-                    if isinstance(items, list):
-                        for item in items:
-                            if isinstance(item, str):
-                                word_count += len(item.split())
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            if block.get('type') in ('paragraph', 'text', 'heading'):
+                word_count += len((block.get('content', '') or '').split())
+            elif block.get('type') == 'list':
+                items = block.get('items', [])
+                if isinstance(items, list):
+                    for item in items:
+                        if isinstance(item, str):
+                            word_count += len(item.split())
         minutes = max(1, word_count // 200)
         return f'{minutes} min read'
-    
+
     @property
     def is_published(self):
         return self.status == 'published' and self.published_at is not None
-    
+
     @property
     def is_news(self):
         return self.content_type == 'news'
-    
+
     def __repr__(self):
         return f'<Article {self.title[:50]}>'

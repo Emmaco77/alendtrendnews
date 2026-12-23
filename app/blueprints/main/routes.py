@@ -102,6 +102,56 @@ def index():
         featured_articles=featured_articles,
         more_stories=more_stories,
         category_sections=category_sections,
+        has_audio_stories=bool(hero_articles or latest_news),
+    )
+
+
+@main_bp.route('/audio')
+def audio():
+    """Dedicated AlendtrendNews Audio & Two-Host AI Podcast Hub."""
+    from sqlalchemy.orm import defer
+    from app.extensions import db
+    from app.utils.audio_narrator import estimate_audio_duration, format_duration
+    from app.blueprints.api.routes import time_ago_str
+
+    active_desk = (request.args.get('desk') or '').strip().lower()
+    audio_desks = Category.query.filter_by(is_active=True).order_by(Category.sort_order, Category.name).all()
+
+    q = (
+        Article.query
+        .options(defer(Article.content_blocks), defer(Article.searchable_text), defer(Article.ai_bullets))
+        .filter(Article.status == 'published')
+    )
+    if active_desk and active_desk != 'all':
+        cat = Category.query.filter(db.func.lower(Category.slug) == active_desk).first()
+        if cat:
+            q = q.filter(Article.category_id == cat.id)
+        else:
+            active_desk = ''
+
+    rows = q.order_by(Article.published_at.desc()).limit(14).all()
+    audio_briefing = []
+    for a in rows:
+        est = estimate_audio_duration(a)
+        audio_briefing.append({
+            'id': a.id,
+            'slug': a.slug,
+            'title': a.display_title,
+            'summary': a.get_excerpt(160),
+            'category': a.category.name if a.category else 'News',
+            'image': a.featured_image or '',
+            'published_ago': time_ago_str(a.published_at) if a.published_at else '',
+            'duration_seconds': est,
+            'duration_label': format_duration(est),
+            'url': f'/article/{a.slug}',
+        })
+
+    return render_template(
+        'audio.html',
+        audio_briefing=audio_briefing,
+        audio_desks=audio_desks,
+        active_desk=active_desk,
+        no_welcome=True,
     )
 
 
