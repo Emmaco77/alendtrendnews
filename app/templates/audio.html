@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Audio &amp; Daily News Podcasts{% endblock %}
 {% block seo %}
-{%- set _audio_desc = 'Listen to ' ~ site_name ~ ' Audio — daily two-host news roundups and studio podcast conversations covering Nigeria, Africa, and world affairs.' -%}
+{%- set _audio_desc = 'Listen to ' ~ site_name ~ ' Audio — daily news roundups and studio podcast conversations covering Nigeria, Africa, and global affairs.' -%}
 <meta name="description" content="{{ _audio_desc }}">
 <meta property="og:site_name" content="{{ site_name }}">
 <meta property="og:type" content="website">
@@ -30,21 +30,21 @@
 {% endblock %}
 
 {% block content %}
-<div class="atn-audio-page">
-    <!-- Editorial Studio Hero -->
-    <section class="atn-audio-hero" aria-label="{{ site_name }} Audio Podcasts">
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="atn-audio-hero-head">
-                <div class="atn-audio-hero-copy">
-                    <div class="atn-audio-kicker">
-                        <span class="atn-audio-badge">STUDIO AUDIO</span>
-                        <span class="atn-audio-hosts">Maya &amp; Andrew</span>
+<div class="bbc-audio-page">
+    <!-- Exact Broadcast Studio Hero -->
+    <section class="bbc-audio-hero" aria-label="{{ site_name }} Audio Podcasts">
+        <div class="atn-audio-container">
+            <div class="bbc-audio-hero-head">
+                <div class="bbc-audio-hero-copy">
+                    <div class="bbc-audio-kicker">
+                        <span class="bbc-audio-brand-tiles" aria-hidden="true"><span>A</span><span>T</span><span>N</span></span>
+                        <span class="bbc-audio-brand-tag">AUDIO</span>
                     </div>
                     <h1>The listening room</h1>
-                    <p>Stream today's two-host newsroom roundup or tap any story below for a full conversational deep dive.</p>
+                    <p>Listen to the daily roundup or choose a story below.</p>
                 </div>
                 {% if audio_briefing %}
-                <button type="button" class="atn-audio-playall" id="audio-play-all-btn" hidden>
+                <button type="button" class="bbc-audio-playall" id="audio-play-all-btn" hidden>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
                     <span>Play Daily Show</span>
                 </button>
@@ -52,7 +52,7 @@
             </div>
 
             {% if audio_briefing %}
-            <div class="atn-audio-deck-wrap">
+            <div class="bbc-audio-deck-wrap">
                 {% set audio_hub = true %}
                 {% set is_roundup = true %}
                 {% include 'partials/player.html' %}
@@ -62,20 +62,19 @@
     </section>
 
     <!-- Desk Filter Strip -->
-    <nav class="atn-audio-desks" aria-label="Filter audio by news desk">
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 atn-audio-desks-inner">
-            <a href="{{ url_for('main.audio') }}" class="atn-audio-desk-link{% if not active_desk %} is-active{% endif %}">All Desks</a>
+    <nav class="bbc-audio-desks" aria-label="Filter audio by news desk">
+        <div class="atn-audio-container bbc-audio-desks-inner">
+            <a href="{{ url_for('main.audio') }}" class="bbc-audio-desk-link{% if not active_desk %} is-active{% endif %}">All</a>
             {% for desk in audio_desks %}
-            <a href="{{ url_for('main.audio', desk=desk.slug) }}" class="atn-audio-desk-link{% if active_desk == desk.slug %} is-active{% endif %}">{{ desk.name }}</a>
+            <a href="{{ url_for('main.audio', desk=desk.slug) }}" class="bbc-audio-desk-link{% if active_desk == desk.slug %} is-active{% endif %}">{{ desk.name }}</a>
             {% endfor %}
         </div>
     </nav>
 
-    <!-- Episode Queue -->
-    <section class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 atn-audio-queue" aria-label="Story deep-dive podcasts">
-        <div class="atn-audio-queue-head">
-            <h2>{% if active_desk %}{{ active_desk|title }} Episodes{% else %}Latest Story Episodes{% endif %}</h2>
+    <section class="atn-audio-container bbc-audio-queue" aria-label="Story deep-dive podcasts">
+        <div class="bbc-audio-queue-head">
             <label class="queue-option"><input type="checkbox" id="auto-next" checked> Continuous play</label>
+            <h2>{% if active_desk %}{{ active_desk|title }} Episodes{% else %}Latest episodes{% endif %}</h2>
         </div>
 
         <ol class="audio-ep-list">
@@ -85,7 +84,7 @@
                     {% if item.image %}
                     <img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">
                     {% else %}
-                    <div class="audio-ep-thumb-fallback" aria-hidden="true"><span>ATN</span></div>
+                    <div class="audio-ep-thumb-fallback" aria-hidden="true"><span>A</span><span>T</span><span>N</span></div>
                     {% endif %}
                     <span class="audio-ep-eq-overlay" aria-hidden="true">
                         <span class="voice-eq"><i></i><i></i><i></i></span>
@@ -124,16 +123,13 @@
             </li>
             {% else %}
             <li class="audio-ep-empty">
-                <p>No episodes available in this desk yet.</p>
+                <p>No episodes available in this section yet.</p>
             </li>
             {% endfor %}
         </ol>
-
         {% if audio_briefing %}
-        <div class="atn-queue-footer">
-            <button type="button" id="more-episodes" class="queue-more">Load more episodes</button>
-            <p id="queue-state" role="status"></p>
-        </div>
+        <button type="button" id="more-episodes" class="queue-more">More episodes</button>
+        <p id="queue-state" role="status"></p>
         {% endif %}
     </section>
 </div>

@@ -73,7 +73,8 @@ def test_public_pages_and_audio_hub_render_cleanly(app):
     r_home = client.get('/')
     assert r_home.status_code == 200
     body_home = r_home.get_data(as_text=True)
-    assert 'AlendtrendNews Daily Podcast' in body_home
+    assert 'bbc-briefing-bar' in body_home
+    assert 'Daily news roundup' in body_home
     assert 'player.js' in body_home
     assert 'PSG Global Media' not in body_home
     # Ensure Adsterra scripts remain intact
@@ -89,6 +90,7 @@ def test_public_pages_and_audio_hub_render_cleanly(app):
     r_audio = client.get('/audio')
     assert r_audio.status_code == 200
     body_audio = r_audio.get_data(as_text=True)
+    assert 'bbc-audio-hero' in body_audio
     assert 'The listening room' in body_audio
     assert 'cbn-digital-payment-infrastructure-nigeria' in body_audio
     assert 'PSG Global Media' not in body_audio
@@ -151,25 +153,37 @@ def test_admin_ai_newsroom_access_settings_and_sources(app):
     r_reader = client.get('/admin/ai-newsroom')
     assert r_reader.status_code in (302, 403)
 
-    # Admin allowed
+    # Admin allowed with exact Desk AI UI elements
     client.get('/auth/logout')
     _login(client, 'admin@alendtrendnews.com', 'AdminPass123!')
     r_adm = client.get('/admin/ai-newsroom')
     assert r_adm.status_code == 200
     html = r_adm.get_data(as_text=True)
-    assert 'AI News Desk' in html
+    assert 'Desk AI Editorial Intelligence' in html
+    assert 'schedule-clock-card' in html
+    assert 'batch-launch-modal' in html
+    assert 'Live Breaking Wire Scout' in html
     assert 'PSG Global Media' not in html
 
-    # Save NVIDIA API key & schedule settings
-    r_set = client.post('/admin/ai-newsroom/settings', json={
-        'nvidia_api_key': 'nvapi-test-placeholder-123456',
-        'ai_enabled': True,
-        'ai_interval_minutes': 120,
-        'ai_articles_per_run': 4,
-        'enable_audio_briefing': True,
-    })
-    assert r_set.status_code == 200
-    assert r_set.get_json()['ok'] is True
+    # Telemetry status endpoint
+    r_st = client.get('/admin/ai-newsroom/status')
+    assert r_st.status_code == 200
+    assert r_st.get_json()['ok'] is True
+
+    # Save schedule & playbook settings via POST /admin/ai-newsroom
+    r_set = client.post('/admin/ai-newsroom', data={
+        'ai_nvidia_api_key': 'nvapi-test-placeholder-123456',
+        'ai_enabled': 'on',
+        'ai_smart_placement': 'on',
+        'enable_audio_briefing': 'on',
+        'ai_interval_minutes': '120',
+        'ai_articles_per_run': '4',
+        'ai_breaking_threshold': '88',
+        'ai_hero_threshold': '76',
+        'ai_region_mix': 'balanced',
+        'ai_scheduled_publish_mode': 'auto',
+    }, follow_redirects=False)
+    assert r_set.status_code == 302
 
     # Add, toggle, delete a custom source
     r_add = client.post('/admin/ai-newsroom/sources/add', json={

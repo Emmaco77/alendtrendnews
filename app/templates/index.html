@@ -122,30 +122,7 @@
             <div id="container-61187d853c82920342d298f2483e4ca6"></div>
         </div>
 
-        {% if enable_audio_briefing and has_audio_stories %}
-        <!-- ========== ALENDTRENDNEWS DAILY AI PODCAST ========== -->
-        <section class="atn-daily-podcast fade-in" aria-label="AlendtrendNews Daily Newsroom Podcast">
-            <div class="atn-daily-podcast-grid">
-                <div>
-                    <div class="atn-daily-podcast-kicker">
-                        <span>STUDIO AUDIO</span>
-                        <span>·</span>
-                        <span>MAYA &amp; ANDREW</span>
-                    </div>
-                    <h2>AlendtrendNews Daily Podcast</h2>
-                    <p>Press play for a lively two-host newsroom conversation covering today's biggest stories across Nigeria and the world.</p>
-                    <a href="{{ url_for('main.audio') }}" class="atn-daily-podcast-link">
-                        Explore all episodes &amp; desks &rarr;
-                    </a>
-                </div>
-                <div>
-                    {% set is_roundup = true %}
-                    {% set audio_hub = false %}
-                    {% include 'partials/player.html' %}
-                </div>
-            </div>
-        </section>
-        {% endif %}
+        {% include 'partials/briefing.html' %}
 
         <!-- ========== EDITOR'S PICKS ========== -->
         {% if editors_picks %}

@@ -48,6 +48,7 @@ DEFAULT_SETTINGS = {
 
 class SiteSetting(db.Model):
     __tablename__ = 'site_settings'
+    DEFAULTS = DEFAULT_SETTINGS
 
     key = db.Column(db.String(100), primary_key=True)
     value = db.Column(db.Text, nullable=False, default='')

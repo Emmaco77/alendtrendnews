@@ -1,0 +1,9 @@
+{% if enable_audio_briefing and has_audio_stories %}
+<section class="bbc-briefing-bar" aria-label="AlendtrendNews Daily Newsroom Podcast">
+    <div class="atn-audio-container">
+        {% set is_roundup = true %}
+        {% set audio_hub = false %}
+        {% include 'partials/player.html' %}
+    </div>
+</section>
+{% endif %}

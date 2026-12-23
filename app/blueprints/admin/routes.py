@@ -822,155 +822,99 @@ def ad_click(ad_id):
 
 
 # ===================================================================
-# AI NEWS DESK STUDIO (AUTONOMOUS MULTI-SOURCE WIRE & CURATOR)
+# AI NEWS DESK STUDIO (EXACT FULL AUTONOMOUS WIRE & CURATOR ROUTES)
 # ===================================================================
 
-@admin_bp.route('/ai-newsroom')
+@admin_bp.route('/ai-newsroom', methods=['GET', 'POST'])
 @login_required
 @admin_required
 def ai_newsroom():
-    """AI News Desk command center for AlendtrendNews admins."""
+    """Manage autonomous Desk AI schedule, smart placement, training playbook, and sources."""
     from app.models.setting import SiteSetting
-    from app.models.ai_news import AISource, AIRunLog, AIBatchJob
-    from app.utils.ai_newsroom import get_nvidia_api_key
+    from app.models.ai_news import AISource, AIRunLog
+    from app.utils.ai_newsroom import get_nvidia_api_key, get_schedule_telemetry
 
     AISource.ensure_defaults(sync_missing=False)
+
+    if request.method == 'POST':
+        interval = max(15, min(10080, request.form.get('ai_interval_minutes', 120, type=int) or 120))
+        per_run = max(1, min(15, request.form.get('ai_articles_per_run', 3, type=int) or 3))
+        brk_thresh = max(60, min(98, request.form.get('ai_breaking_threshold', 88, type=int) or 88))
+        hero_thresh = max(50, min(95, request.form.get('ai_hero_threshold', 76, type=int) or 76))
+        region_mix = request.form.get('ai_region_mix', 'balanced').strip().lower()
+        if region_mix not in ('balanced', 'nigeria', 'international'):
+            region_mix = 'balanced'
+
+        sched_pub = request.form.get('ai_scheduled_publish_mode', 'auto').strip().lower()
+        updates = {
+            'ai_enabled': '1' if request.form.get('ai_enabled') == 'on' else '0',
+            'ai_auto_publish': '0' if sched_pub == 'manual' else '1',
+            'ai_mirror_images_r2': '1' if request.form.get('ai_mirror_images_r2') == 'on' else '0',
+            'ai_add_photo_credit': '1' if request.form.get('ai_add_photo_credit') == 'on' else '0',
+            'ai_add_video_credit': '1' if request.form.get('ai_add_video_credit') == 'on' else '0',
+            'ai_include_video': '1' if request.form.get('ai_include_video') == 'on' else '0',
+            'ai_smart_placement': '1' if request.form.get('ai_smart_placement') == 'on' else '0',
+            'enable_audio_briefing': '1' if request.form.get('enable_audio_briefing') == 'on' else '0',
+            'ai_interval_minutes': str(interval),
+            'ai_articles_per_run': str(per_run),
+            'ai_breaking_threshold': str(brk_thresh),
+            'ai_hero_threshold': str(hero_thresh),
+            'ai_region_mix': region_mix,
+            'ai_tone': request.form.get('ai_tone', '').strip(),
+            'ai_training_playbook': request.form.get('ai_training_playbook', '').strip(),
+        }
+        if request.form.get('clear_ai_key') == 'on':
+            updates['ai_nvidia_api_key'] = ''
+        elif request.form.get('ai_nvidia_api_key', '').strip():
+            updates['ai_nvidia_api_key'] = request.form.get('ai_nvidia_api_key', '').strip()
+        SiteSetting.set_many(updates)
+        log_activity(current_user.id, 'updated_ai_newsroom', 'ai_newsroom', 0, f'Interval={interval}m, AutoEnabled={updates["ai_enabled"]}')
+        flash('Desk AI schedule & Editorial Playbook saved!', 'success')
+        return redirect(url_for('admin.ai_newsroom'))
+
     settings = SiteSetting.get_all()
-    api_key = get_nvidia_api_key(settings)
-    masked_key = f"{api_key[:8]}••••{api_key[-4:]}" if len(api_key) >= 14 else ('Configured' if api_key else '')
-
-    sources = AISource.query.order_by(AISource.region.desc(), AISource.name.asc()).all()
-    categories = Category.query.filter_by(is_active=True).order_by(Category.name.asc()).all()
-    recent_logs = AIRunLog.query.order_by(AIRunLog.created_at.desc()).limit(30).all()
-    active_job = AIBatchJob.query.filter_by(status='running').order_by(AIBatchJob.id.desc()).first()
-    last_job = active_job or AIBatchJob.query.order_by(AIBatchJob.id.desc()).first()
-
-    # Compute countdown seconds to next scheduled run
-    next_run_seconds = None
-    if settings.get('ai_enabled', '0') == '1':
-        interval_min = max(15, int(settings.get('ai_interval_minutes') or 120))
-        last_str = (settings.get('ai_last_auto_run_at') or '').strip()
-        if last_str:
-            try:
-                last_dt = datetime.fromisoformat(last_str)
-                if last_dt.tzinfo is None:
-                    last_dt = last_dt.replace(tzinfo=timezone.utc)
-                elapsed = (datetime.now(timezone.utc) - last_dt).total_seconds()
-                next_run_seconds = max(0, int(interval_min * 60 - elapsed))
-            except Exception:
-                next_run_seconds = interval_min * 60
-        else:
-            next_run_seconds = 0
+    sources = AISource.query.order_by(AISource.region.desc(), AISource.is_active.desc(), AISource.name.asc()).all()
+    ng_count = sum(1 for s in sources if (s.region or '') == 'nigeria')
+    intl_count = len(sources) - ng_count
+    recent_logs = AIRunLog.query.order_by(AIRunLog.created_at.desc()).limit(40).all()
+    total_generated = AIRunLog.query.filter(AIRunLog.status.in_(['published', 'draft'])).count()
+    categories = Category.query.filter_by(is_active=True).order_by(Category.sort_order, Category.name).all()
+    telemetry = get_schedule_telemetry()
 
     return render_template(
         'admin/ai_newsroom.html',
         settings=settings,
-        has_api_key=bool(api_key),
-        masked_key=masked_key,
         sources=sources,
-        categories=categories,
+        ng_count=ng_count,
+        intl_count=intl_count,
         recent_logs=recent_logs,
-        active_job=active_job.to_dict() if active_job else None,
-        last_job=last_job.to_dict() if last_job else None,
-        next_run_seconds=next_run_seconds,
+        review_queue=(db.session.query(Article, AIRunLog)
+                      .join(AIRunLog, AIRunLog.article_id == Article.id)
+                      .filter(Article.status.in_(['draft', 'review']))
+                      .order_by(AIRunLog.created_at.desc()).limit(40).all()),
+        total_generated=total_generated,
+        categories=categories,
+        telemetry=telemetry,
+        has_nvidia_key=bool(get_nvidia_api_key(settings)),
+        env_has_key=bool((os.getenv('NVIDIA_API_KEY') or '').strip()),
         no_welcome=True,
     )
-
-
-@admin_bp.route('/ai-newsroom/settings', methods=['POST'])
-@login_required
-@admin_required
-def ai_newsroom_save_settings():
-    """Save NVIDIA API key, schedule cadence, and Desk AI editorial preferences."""
-    from app.models.setting import SiteSetting
-
-    data = request.get_json(silent=True) or request.form
-    updates = {}
-
-    raw_key = (data.get('nvidia_api_key') or '').strip()
-    if raw_key and '••••' not in raw_key:
-        updates['nvidia_api_key'] = raw_key
-    if data.get('clear_api_key') in (True, '1', 'true'):
-        updates['nvidia_api_key'] = ''
-
-    for field, allowed_bool in (
-        ('ai_enabled', True),
-        ('ai_auto_publish', True),
-        ('ai_include_media', True),
-        ('ai_mirror_images_r2', True),
-        ('ai_show_photo_credit', True),
-        ('ai_show_video_credit', True),
-        ('enable_audio_briefing', True),
-    ):
-        if field in data:
-            val = data.get(field)
-            updates[field] = '1' if str(val).strip().lower() in ('1', 'true', 'yes', 'on') else '0'
-
-    if 'ai_interval_minutes' in data:
-        try:
-            updates['ai_interval_minutes'] = str(max(15, min(1440, int(data.get('ai_interval_minutes') or 120))))
-        except Exception:
-            pass
-    if 'ai_articles_per_run' in data:
-        try:
-            updates['ai_articles_per_run'] = str(max(1, min(15, int(data.get('ai_articles_per_run') or 3))))
-        except Exception:
-            pass
-    if 'ai_region_mix' in data:
-        rm = (data.get('ai_region_mix') or 'balanced').strip().lower()
-        if rm in ('balanced', 'nigeria', 'international'):
-            updates['ai_region_mix'] = rm
-    if 'ai_editorial_tone' in data:
-        updates['ai_editorial_tone'] = (data.get('ai_editorial_tone') or '').strip()[:600]
-
-    if updates:
-        SiteSetting.set_many(updates)
-        log_activity(current_user.id, 'updated', 'ai_newsroom', 0, 'Updated AI News Desk settings')
-
-    return jsonify({'ok': True, 'saved': list(updates.keys())})
-
-
-@admin_bp.route('/ai-newsroom/test-api', methods=['POST'])
-@login_required
-@admin_required
-def ai_newsroom_test_api():
-    """Verify NVIDIA NIM API key and automatically benchmark the fastest available model."""
-    from app.models.setting import SiteSetting
-    from app.utils.ai_newsroom import test_nvidia_api_and_pick_best_model, get_nvidia_api_key
-
-    data = request.get_json(silent=True) or {}
-    key = (data.get('nvidia_api_key') or '').strip()
-    if not key or '••••' in key:
-        key = get_nvidia_api_key(SiteSetting.get_all())
-    if not key:
-        return jsonify({'ok': False, 'error': 'Please enter your NVIDIA API key first.'}), 400
-
-    res = test_nvidia_api_and_pick_best_model(key)
-    if res.get('ok'):
-        save_map = {'nvidia_api_key': key}
-        if res.get('best_model'):
-            save_map['nvidia_model'] = res['best_model']
-        SiteSetting.set_many(save_map)
-        return jsonify({
-            'ok': True,
-            'message': f"Connected! Fastest verified model selected ({res.get('latency_ms', '?')} ms).",
-            'latency_ms': res.get('latency_ms'),
-        })
-    return jsonify({'ok': False, 'error': res.get('error') or 'Could not connect to NVIDIA API.'}), 400
 
 
 @admin_bp.route('/ai-newsroom/batch/start', methods=['POST'])
 @login_required
 @admin_required
 def ai_newsroom_batch_start():
-    """Create a persistent AIBatchJob and launch a background Render thread so leaving the page never stops it."""
+    """Start a persistent background Desk AI batch (auto or manual) and launch Render worker thread."""
     from app.utils.ai_newsroom import create_batch_job, launch_background_batch_thread
 
     data = request.get_json(silent=True) or {}
-    target_count = max(1, min(20, int(data.get('count') or 5)))
-    publish_mode = (data.get('publish_mode') or 'auto').strip().lower()
-    region_mode = (data.get('region_mode') or 'balanced').strip().lower()
-    placement_override = (data.get('placement_override') or 'auto').strip().lower()
+    count = max(1, min(25, int(data.get('count') or 5)))
+    publish_mode = str(data.get('publish_mode') or 'auto').strip().lower()
+    if publish_mode not in ('auto', 'manual'):
+        publish_mode = 'auto'
+    region_mode = str(data.get('region_mode') or 'balanced').strip().lower()
+    placement_override = str(data.get('placement_override') or 'auto').strip().lower()
     source_id = data.get('source_id') or None
     if source_id:
         try:
@@ -978,195 +922,236 @@ def ai_newsroom_batch_start():
         except Exception:
             source_id = None
 
+    preselected_items = data.get('items') if isinstance(data.get('items'), list) else None
+    trigger_type = 'scout' if preselected_items is not None else 'manual'
+
     res = create_batch_job(
-        target_count=target_count,
+        target_count=count,
         publish_mode=publish_mode,
         region_mode=region_mode,
         placement_override=placement_override,
         source_id=source_id,
-        trigger_type='manual',
+        trigger_type=trigger_type,
         started_by_id=current_user.id,
+        preselected_items=preselected_items,
         site_origin=request.url_root.rstrip('/'),
     )
-    if not res.get('ok'):
-        return jsonify(res), 400
-
-    job = res.get('job') or {}
-    if job.get('id') and job.get('status') == 'running':
-        launch_background_batch_thread(current_app._get_current_object(), int(job['id']))
-    return jsonify(res)
+    if res.get('ok') and (res.get('job') or {}).get('status') == 'running':
+        launch_background_batch_thread(current_app._get_current_object(), int(res['job']['id']))
+    return jsonify(res), (200 if res.get('ok') else 400)
 
 
-@admin_bp.route('/ai-newsroom/batch/status')
+@admin_bp.route('/ai-newsroom/status', methods=['GET'])
 @login_required
 @admin_required
-def ai_newsroom_batch_status():
-    """Poll live status and activity stream for the current or requested AIBatchJob."""
-    from app.models.ai_news import AIBatchJob
-
-    job_id = request.args.get('job_id', type=int)
-    if job_id:
-        job = db.session.get(AIBatchJob, job_id)
-    else:
-        job = (
-            AIBatchJob.query.filter_by(status='running').order_by(AIBatchJob.id.desc()).first()
-            or AIBatchJob.query.order_by(AIBatchJob.id.desc()).first()
-        )
-    if not job:
-        return jsonify({'ok': True, 'job': None})
-    return jsonify({'ok': True, 'job': job.to_dict()})
+def ai_newsroom_status():
+    """Live telemetry JSON: schedule countdown, active background batch progress, and live log events."""
+    from app.utils.ai_newsroom import get_schedule_telemetry
+    return jsonify({'ok': True, **get_schedule_telemetry()})
 
 
-@admin_bp.route('/ai-newsroom/batch/step', methods=['POST'])
+@admin_bp.route('/ai-newsroom/batch/<int:job_id>/step', methods=['POST'])
 @login_required
 @admin_required
-def ai_newsroom_batch_step():
-    """Manually pump one step of an active AIBatchJob if background thread was idle."""
+def ai_newsroom_batch_step(job_id):
+    """Fallback step-pump if the background thread hasn't advanced a running job recently."""
     from app.utils.ai_newsroom import process_batch_job_step
-
-    data = request.get_json(silent=True) or {}
-    job_id = data.get('job_id')
-    if not job_id:
-        return jsonify({'ok': False, 'error': 'Missing job_id'}), 400
-    res = process_batch_job_step(int(job_id), concurrency=2)
-    return jsonify(res)
+    res = process_batch_job_step(job_id, concurrency=2)
+    return jsonify(res), (200 if res.get('ok') else 500)
 
 
-@admin_bp.route('/ai-newsroom/batch/stop', methods=['POST'])
+@admin_bp.route('/ai-newsroom/batch/<int:job_id>/stop', methods=['POST'])
 @login_required
 @admin_required
-def ai_newsroom_batch_stop():
-    """Gracefully stop a running AIBatchJob."""
+def ai_newsroom_batch_stop(job_id):
+    """Gracefully stop an active background batch job."""
     from app.models.ai_news import AIBatchJob
 
-    data = request.get_json(silent=True) or {}
-    job_id = data.get('job_id')
-    if job_id:
-        job = db.session.get(AIBatchJob, int(job_id))
-    else:
-        job = AIBatchJob.query.filter_by(status='running').order_by(AIBatchJob.id.desc()).first()
+    job = db.session.get(AIBatchJob, job_id)
     if not job:
-        return jsonify({'ok': False, 'error': 'No active batch found.'}), 404
-
-    job.status = 'stopped'
-    job.finished_at = datetime.now(timezone.utc)
-    job.append_event('Batch stopped by admin.', 'warning')
-    db.session.commit()
+        return jsonify({'ok': False, 'error': 'Job not found'}), 404
+    if job.status == 'running':
+        job.status = 'stopped'
+        job.finished_at = datetime.now(timezone.utc)
+        job.append_event(f'Stopped by {current_user.name} after {job.completed_count} story(s).', 'warning')
+        db.session.commit()
     return jsonify({'ok': True, 'job': job.to_dict()})
 
 
-@admin_bp.route('/ai-newsroom/single-url', methods=['POST'])
+@admin_bp.route('/ai-newsroom/schedule/tick', methods=['POST'])
 @login_required
 @admin_required
-def ai_newsroom_single_url():
-    """Write and publish (or draft) a full editorial story from a single news URL."""
+def ai_newsroom_schedule_tick():
+    """Triggered automatically when the live countdown clock hits 00:00:00 (or Run Now)."""
+    from app.utils.ai_newsroom import run_scheduler_tick, launch_background_batch_thread
+
+    data = request.get_json(silent=True) or {}
+    force_now = bool(data.get('force'))
+    res = run_scheduler_tick(force_scheduled=force_now, site_origin=request.url_root.rstrip('/'))
+    job = res.get('job') or {}
+    if job.get('id') and job.get('status') == 'running' and not res.get('done'):
+        launch_background_batch_thread(current_app._get_current_object(), int(job['id']))
+    return jsonify(res), (200 if res.get('ok') else 500)
+
+
+@admin_bp.route('/ai-newsroom/scout', methods=['POST'])
+@login_required
+@admin_required
+def ai_newsroom_scout():
+    """Live Breaking Wire Scout: scans Nigerian & International feeds in parallel."""
+    from app.utils.ai_newsroom import scout_live_headlines
+
+    data = request.get_json(silent=True) or {}
+    region = str(data.get('region') or 'balanced').strip().lower()
+    try:
+        limit = max(6, min(30, int(data.get('limit') or 24)))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'Invalid headline limit.'}), 400
+    res = scout_live_headlines(region=region, limit=limit)
+    return jsonify(res)
+
+
+@admin_bp.route('/ai-newsroom/write-url', methods=['POST'])
+@login_required
+@admin_required
+def ai_newsroom_write_url():
+    """Write & smartly place a full editorial story from ANY single news article URL."""
     from app.utils.ai_newsroom import generate_from_single_url
 
-    data = request.get_json(silent=True) or {}
-    url = (data.get('url') or '').strip()
-    if not url or not url.startswith(('http://', 'https://')):
-        return jsonify({'ok': False, 'error': 'Please enter a valid http/https news URL.'}), 400
+    is_json = request.is_json
+    data = request.get_json(silent=True) if is_json else request.form
+    url = str((data or {}).get('url') or '').strip()
+    source_name = str((data or {}).get('source_name') or '').strip()
+    category_slug = str((data or {}).get('category_slug') or '').strip()
+    placement_override = str((data or {}).get('placement_override') or 'auto').strip().lower()
 
-    publish_mode = (data.get('publish_mode') or 'auto').strip().lower()
-    category_slug = (data.get('category_slug') or '').strip()
-    placement = (data.get('placement_override') or 'auto').strip().lower()
+    if not url or len(url) > 600 or not url.startswith(('http://', 'https://')):
+        if is_json:
+            return jsonify({'ok': False, 'error': 'Please provide a valid http(s) news article URL.'}), 400
+        flash('Please provide a valid http(s) news article URL.', 'error')
+        return redirect(url_for('admin.ai_newsroom'))
 
-    res = generate_from_single_url(
-        article_url=url,
-        category_slug=category_slug,
-        placement_override=placement,
-        author_user=current_user,
-        draft_only=(publish_mode == 'manual'),
-        publish_mode=publish_mode,
-        fine_tune=True,
-    )
-    return jsonify(res), (200 if res.get('ok') else 400)
+    fine_tune = str((data or {}).get('fine_tune', '1')).lower() in ('1', 'true', 'yes', 'on')
+
+    try:
+        res = generate_from_single_url(
+            article_url=url,
+            source_name=source_name,
+            category_slug=category_slug,
+            placement_override=placement_override,
+            draft_only=str((data or {}).get('draft_only', '0')).lower() not in ('0', 'false'),
+            author_user=current_user,
+            fine_tune=fine_tune,
+        )
+    except Exception as e:
+        res = {'ok': False, 'error': str(e)[:200]}
+
+    if is_json:
+        return jsonify(res), (200 if res.get('ok') else 400)
+
+    if res.get('ok') and res.get('article'):
+        art = res['article']
+        flash(f'Story saved as {art["status"]} — {art["title"][:60]}', 'success')
+    else:
+        flash(res.get('error') or 'Could not generate story from URL.', 'error')
+    return redirect(url_for('admin.ai_newsroom'))
+
+
+@admin_bp.route('/ai-newsroom/recurate', methods=['POST'])
+@login_required
+@admin_required
+def ai_newsroom_recurate():
+    """Let Desk AI intelligently refresh Breaking, Hero Lead & Spotlight picks."""
+    from app.utils.ai_newsroom import ai_recurate_frontpage
+
+    try:
+        res = ai_recurate_frontpage()
+    except Exception as e:
+        res = {'ok': False, 'error': str(e)[:180]}
+
+    if res.get('ok'):
+        flash(f'Front page curated ({res["hero_count"]} Hero, {res["spotlight_count"]} Spotlight): {res["summary"]}', 'success')
+    else:
+        flash(res.get('error') or 'Front-page curation failed.', 'error')
+    return redirect(url_for('admin.ai_newsroom'))
+
+
+@admin_bp.route('/ai-newsroom/sources/sync-defaults', methods=['POST'])
+@login_required
+@admin_required
+def ai_sources_sync_defaults():
+    """Sync all 35 verified top Nigerian & International news feeds."""
+    from app.models.ai_news import AISource
+
+    added = AISource.ensure_defaults(sync_missing=True)
+    flash(f'Synced news wire directory! Added {added} new verified Nigerian & International source(s).', 'success')
+    return redirect(url_for('admin.ai_newsroom'))
 
 
 @admin_bp.route('/ai-newsroom/sources/add', methods=['POST'])
 @login_required
 @admin_required
-def ai_newsroom_add_source():
-    """Add a new RSS/news source to the AI Desk."""
+def ai_source_add():
+    """Add any news website or RSS/Atom feed (supports both form POST & JSON)."""
     from app.models.ai_news import AISource
 
-    data = request.get_json(silent=True) or request.form
-    name = (data.get('name') or '').strip()
-    url = (data.get('url') or '').strip()
-    region = (data.get('region') or 'international').strip().lower()
-    category_slug = (data.get('category_slug') or 'world').strip()
+    is_json = request.is_json
+    data = request.get_json(silent=True) if is_json else request.form
+    name = str((data or {}).get('name') or '').strip()
+    url = str((data or {}).get('url') or '').strip()
+    region = str((data or {}).get('region') or 'international').strip().lower()
+    if region not in ('nigeria', 'international'):
+        region = 'international'
+    category_slug = str((data or {}).get('category_slug') or '').strip() or None
 
-    if not name or not url or not url.startswith(('http://', 'https://')):
-        return jsonify({'ok': False, 'error': 'Valid source name and RSS/website URL are required.'}), 400
+    if not name or not url:
+        if is_json:
+            return jsonify({'ok': False, 'error': 'Source name and URL are required.'}), 400
+        flash('Source name and URL are required.', 'error')
+        return redirect(url_for('admin.ai_newsroom'))
+    if not url.startswith(('http://', 'https://')):
+        url = 'https://' + url
     if AISource.query.filter_by(url=url).first():
-        return jsonify({'ok': False, 'error': 'That source URL already exists.'}), 400
+        if is_json:
+            return jsonify({'ok': False, 'error': 'This source URL already exists.'}), 400
+        flash('This source URL is already in your directory.', 'warning')
+        return redirect(url_for('admin.ai_newsroom'))
 
-    src = AISource(
-        name=name[:160],
-        url=url[:500],
-        region='nigeria' if region == 'nigeria' else 'international',
-        category_slug=category_slug[:80],
-        is_active=True,
-        is_default=False,
-    )
+    src = AISource(name=name[:160], url=url[:500], region=region, category_slug=category_slug, is_active=True, is_default=False)
     db.session.add(src)
     db.session.commit()
-    return jsonify({
-        'ok': True,
-        'source': {
-            'id': src.id,
-            'name': src.name,
-            'url': src.url,
-            'region': src.region,
-            'category_slug': src.category_slug,
-            'is_active': src.is_active,
-        },
-    })
+    if is_json:
+        return jsonify({'ok': True, 'source': {'id': src.id, 'name': src.name, 'url': src.url, 'region': src.region, 'is_active': src.is_active}})
+    flash(f'Added "{name}" ({region.title()}) to AI News Desk!', 'success')
+    return redirect(url_for('admin.ai_newsroom'))
 
 
 @admin_bp.route('/ai-newsroom/sources/<int:source_id>/toggle', methods=['POST'])
 @login_required
 @admin_required
-def ai_newsroom_toggle_source(source_id):
-    """Enable or pause an AI News source."""
+def ai_source_toggle(source_id):
     from app.models.ai_news import AISource
 
     src = AISource.query.get_or_404(source_id)
     src.is_active = not src.is_active
     db.session.commit()
-    return jsonify({'ok': True, 'id': src.id, 'is_active': src.is_active})
+    if request.is_json:
+        return jsonify({'ok': True, 'id': src.id, 'is_active': src.is_active})
+    flash(f'Source "{src.name}" {"enabled" if src.is_active else "paused"}.', 'info')
+    return redirect(url_for('admin.ai_newsroom'))
 
 
 @admin_bp.route('/ai-newsroom/sources/<int:source_id>/delete', methods=['POST'])
 @login_required
 @admin_required
-def ai_newsroom_delete_source(source_id):
-    """Remove an AI News source."""
+def ai_source_delete(source_id):
     from app.models.ai_news import AISource
 
     src = AISource.query.get_or_404(source_id)
+    name = src.name
     db.session.delete(src)
     db.session.commit()
-    return jsonify({'ok': True, 'id': source_id})
-
-
-@admin_bp.route('/ai-newsroom/sources/sync', methods=['POST'])
-@login_required
-@admin_required
-def ai_newsroom_sync_sources():
-    """Restore any missing default Nigerian & International wire sources."""
-    from app.models.ai_news import AISource
-
-    added = AISource.ensure_defaults(sync_missing=True)
-    return jsonify({'ok': True, 'added': added, 'total': AISource.query.count()})
-
-
-@admin_bp.route('/ai-newsroom/curate', methods=['POST'])
-@login_required
-@admin_required
-def ai_newsroom_curate():
-    """Run AI Front-Page Curation across recent published stories."""
-    from app.utils.ai_newsroom import ai_curate_frontpage
-
-    res = ai_curate_frontpage()
-    return jsonify(res), (200 if res.get('ok') else 400)
+    if request.is_json:
+        return jsonify({'ok': True, 'id': source_id})
+    flash(f'Removed source "{name}".', 'info')
+    return redirect(url_for('admin.ai_newsroom'))
