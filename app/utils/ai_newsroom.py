@@ -3003,7 +3003,7 @@ def recalibrate_frontpage_placements(max_active_breaking: int = 2, max_active_fe
     db.session.commit()
     try:
         from app.utils.ttl_cache import ttl_invalidate
-        ttl_invalidate("breaking_strip", "home_sections", "trending_articles")
+        ttl_invalidate("breaking_strip", "home_sections", "trending_articles", "home_html_v1", "global_breaking", "sitemap_xml", "news_sitemap_xml")
     except Exception:
         pass
     return {
@@ -4346,7 +4346,7 @@ def ai_recurate_frontpage() -> dict:
     db.session.commit()
     try:
         from app.utils.ttl_cache import ttl_invalidate
-        ttl_invalidate("breaking_strip", "home_sections", "trending_articles")
+        ttl_invalidate("breaking_strip", "home_sections", "trending_articles", "home_html_v1", "global_breaking", "sitemap_xml", "news_sitemap_xml")
     except Exception:
         pass
 

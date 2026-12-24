@@ -14,16 +14,27 @@ api_bp = Blueprint('api', __name__)
 
 @api_bp.route('/v1/articles')
 def get_articles():
+    from sqlalchemy.orm import defer, joinedload
     page = request.args.get('page', 1, type=int)
-    per_page = min(request.args.get('per_page', 20, type=int), 100)
+    per_page = min(request.args.get('per_page', 20, type=int), 50)
     category_slug = request.args.get('category')
-    
-    query = Article.query.filter(Article.status == 'published')
+
+    query = (
+        Article.query
+        .options(
+            joinedload(Article.category),
+            joinedload(Article.author),
+            defer(Article.content_blocks),
+            defer(Article.searchable_text),
+            defer(Article.ai_bullets),
+        )
+        .filter(Article.status == 'published')
+    )
     if category_slug:
         category = Category.query.filter_by(slug=category_slug).first()
         if category:
             query = query.filter_by(category_id=category.id)
-    
+
     articles = query.order_by(Article.published_at.desc()).paginate(page=page, per_page=per_page, error_out=False)
     
     return jsonify({
@@ -377,7 +388,7 @@ def audio_article(slug):
             'image': article.featured_image or '',
         })
         resp = jsonify(res)
-        resp.headers['Cache-Control'] = 'no-store' if res.get('stage') == 'intro' else 'public, max-age=3600'
+        resp.headers['Cache-Control'] = 'no-store' if res.get('stage') == 'intro' else 'public, max-age=30, must-revalidate'
         return resp, 200
     except Exception as exc:
         return jsonify({'ok': False, 'error': f'Audio synthesis failed: {str(exc)[:140]}'}), 503
@@ -429,7 +440,7 @@ def audio_roundup():
         if not res.get('ok'):
             return jsonify(res), 400
         resp = jsonify(res)
-        resp.headers['Cache-Control'] = 'no-store' if res.get('stage') == 'intro' else 'public, max-age=120'
+        resp.headers['Cache-Control'] = 'no-store' if res.get('stage') == 'intro' else 'public, max-age=30, must-revalidate'
         return resp, 200
     except Exception as exc:
         return jsonify({'ok': False, 'error': f'Roundup synthesis failed: {str(exc)[:140]}'}), 503

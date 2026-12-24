@@ -25,6 +25,26 @@ from app.services.article_service import publish_article, unpublish_article
 from PIL import Image as PILImage
 
 admin_bp = Blueprint('admin', __name__)
+
+
+@admin_bp.after_request
+def _invalidate_public_caches_on_write(response):
+    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and response.status_code < 400:
+        try:
+            from app.utils.ttl_cache import ttl_invalidate
+            ttl_invalidate(
+                'home_html_v1',
+                'global_breaking',
+                'global_categories',
+                'global_active_ads',
+                'sitemap_xml',
+                'news_sitemap_xml',
+            )
+        except Exception:
+            pass
+    return response
+
+
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'mp4', 'webm', 'pdf'}
 
 @admin_bp.before_request

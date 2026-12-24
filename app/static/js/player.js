@@ -112,7 +112,7 @@
         audioCache.delete(key);
         if (inflight.has(key)) return inflight.get(key);
 
-        const p = fetchWithTimeout(url, 45000)
+        const p = fetchWithTimeout(url, 65000)
             .then(async res => {
                 const data = await res.json();
                 if (!res.ok || !data.ok || !data.audio_url) {
@@ -120,7 +120,7 @@
                 }
                 knownUncached.delete(key);
                 if (audioCache.size >= 32) audioCache.delete(audioCache.keys().next().value);
-                audioCache.set(key, {data, until: Date.now() + (key.startsWith('roundup') ? 120000 : 3600000)});
+                audioCache.set(key, {data, until: Date.now() + 90000});
                 return data;
             })
             .finally(() => inflight.delete(key));
@@ -145,13 +145,13 @@
                 }
                 if (data.stage === 'full' || data.cached) {
                     knownUncached.delete(fullKey);
-                    audioCache.set(fullKey, {data, until: Date.now() + (fullKey.startsWith('roundup') ? 120000 : 3600000)});
+                    audioCache.set(fullKey, {data, until: Date.now() + 90000});
                     if (data.audio_url && !data.audio_url.startsWith('data:')) {
                         hydrateBlobUrl(data.audio_url).catch(() => {});
                     }
                 } else {
                     if (introCache.size >= 16) introCache.delete(introCache.keys().next().value);
-                    introCache.set(fullKey, {data, until: Date.now() + 600000});
+                    introCache.set(fullKey, {data, until: Date.now() + 180000});
                 }
                 return data;
             })

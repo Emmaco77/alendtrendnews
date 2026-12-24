@@ -320,9 +320,10 @@
                 <section class="pod-card">
                     <div class="pod-card-head">
                         <div>
-                            <h2 class="pod-card-title">Add Mid-Roll Audio Jingle</h2>
-                            <p class="pod-card-sub">Create with AI from sponsor details OR upload your own recorded MP3/WAV jingle.</p>
+                            <h2 class="pod-card-title" id="jg-form-heading">Add Mid-Roll Audio Jingle</h2>
+                            <p class="pod-card-sub">Create a broadcast musical jingle with AI OR upload your own recorded MP3/WAV spot.</p>
                         </div>
+                        <button type="button" class="nr-btn nr-btn--sm" id="jg-reset-btn" onclick="resetJingleForm()" style="display:none;">+ New Jingle</button>
                     </div>
 
                     <div class="pod-field" style="margin-bottom:14px;">
@@ -341,7 +342,7 @@
                         <div class="pod-row-2">
                             <div class="pod-field">
                                 <label for="jg-sponsor">Sponsor / Brand Name *</label>
-                                <input type="text" id="jg-sponsor" required placeholder="e.g. Zenith Pay / Lagos Tech Summit">
+                                <input type="text" id="jg-sponsor" required placeholder="e.g. OPay / Zenith Pay / Lagos Tech Summit">
                             </div>
                             <div class="pod-field">
                                 <label for="jg-title">Campaign Title</label>
@@ -349,26 +350,36 @@
                             </div>
                         </div>
 
+                        <div class="pod-field">
+                            <label for="jg-brief">Jingle Description &amp; Creative Brief *</label>
+                            <textarea id="jg-brief" rows="3" placeholder="Describe the jingle in detail — product/offer, mood, musical vibe, promo code, location, target listeners, or campaign notes..."></textarea>
+                            <span class="pod-hint">Saved with your jingle library and used by AI Studio to write &amp; voice the exact spot you envision.</span>
+                        </div>
+
                         <div id="jg-ai-box" style="display:flex;flex-direction:column;gap:12px;padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:3px;">
-                            <div class="pod-field">
-                                <label for="jg-brief">Ad Details / Offer / Key Message *</label>
-                                <textarea id="jg-brief" placeholder="Describe what the sponsor offers, key benefits, promo code, location, or event dates..."></textarea>
-                            </div>
                             <div class="pod-row-2">
                                 <div class="pod-field">
-                                    <label for="jg-cta">Call to Action (Website / Phone)</label>
-                                    <input type="text" id="jg-cta" placeholder="e.g. Visit zenithpay.ng or dial *966# today">
-                                </div>
-                                <div class="pod-field">
-                                    <label for="jg-style">Broadcast Style</label>
+                                    <label for="jg-style">Musical Beat &amp; Broadcast Style</label>
                                     <select id="jg-style">
                                         {% for sk, sv in jingle_styles.items() %}
                                         <option value="{{ sk }}">{{ sv.label }}</option>
                                         {% endfor %}
                                     </select>
                                 </div>
+                                <div class="pod-field">
+                                    <label for="jg-voice">Voice Talent</label>
+                                    <select id="jg-voice">
+                                        {% for vk, vl in jingle_voices.items() %}
+                                        <option value="{{ vk }}">{{ vl }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
                             </div>
-                            <div class="pod-row-2" style="align-items:center;">
+                            <div class="pod-row-2">
+                                <div class="pod-field">
+                                    <label for="jg-cta">Call to Action (Website / Phone / Promo)</label>
+                                    <input type="text" id="jg-cta" placeholder="e.g. Download OPay or visit opay.com today">
+                                </div>
                                 <div class="pod-field">
                                     <label for="jg-target-dur">Jingle Length</label>
                                     <select id="jg-target-dur">
@@ -377,17 +388,17 @@
                                         <option value="25">Extended Commercial (~25 sec)</option>
                                     </select>
                                 </div>
-                                <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;margin-top:16px;">
-                                    <input type="checkbox" id="jg-music-bed" checked style="width:16px;height:16px;">
-                                    Add Studio Chime &amp; Music Bed
-                                </label>
                             </div>
+                            <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+                                <input type="checkbox" id="jg-music-bed" checked style="width:16px;height:16px;">
+                                Add Studio Musical Beat, Intro Hook &amp; Broadcast Chimes (44.1kHz Stereo)
+                            </label>
                             <div class="pod-field">
-                                <label for="jg-script">Script (Auto-written by AI — or edit &amp; regenerate)</label>
-                                <textarea id="jg-script" placeholder="Leave blank to let AI write a punchy commercial script automatically..."></textarea>
+                                <label for="jg-script">Spoken Script (Auto-written from Description — or edit &amp; regenerate)</label>
+                                <textarea id="jg-script" placeholder="Leave blank to let AI craft a punchy commercial script automatically from your description..."></textarea>
                             </div>
                             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-                                <button type="button" class="nr-btn nr-btn--primary" id="jg-gen-btn" onclick="generateAiJingle()">Generate AI Jingle Audio</button>
+                                <button type="button" class="nr-btn nr-btn--primary" id="jg-gen-btn" onclick="generateAiJingle()">Generate AI Musical Jingle</button>
                                 <span class="pod-hint" id="jg-gen-status"></span>
                             </div>
                         </div>
@@ -405,7 +416,8 @@
                             <label for="jg-audio-url">Jingle Audio Track URL *</label>
                             <input type="url" id="jg-audio-url" required placeholder="Auto-filled after generating or uploading (or paste hosted MP3 URL)">
                             <div class="pod-preview-box" id="jg-preview-box">
-                                <audio id="jg-preview-audio" controls class="pod-jingle-audio"></audio>
+                                <div class="pod-hint" style="margin-bottom:4px;font-weight:700;color:#0f172a;">Studio Audio Preview (44.1kHz Stereo)</div>
+                                <audio id="jg-preview-audio" controls preload="auto" class="pod-jingle-audio"></audio>
                             </div>
                         </div>
 
@@ -457,7 +469,7 @@
                     <div class="pod-card-head">
                         <div>
                             <h2 class="pod-card-title">Sponsor Audio Jingles Library</h2>
-                            <p class="pod-card-sub">Preview, toggle ON/OFF, or remove jingles blended into AI news podcasts.</p>
+                            <p class="pod-card-sub">Preview, edit, toggle ON/OFF, or remove jingles blended into AI news podcasts.</p>
                         </div>
                     </div>
 
@@ -472,18 +484,21 @@
                                 <div class="pod-item-meta">
                                     <span class="pod-chip {{ 'pod-chip--ai' if j.mode == 'ai_generated' else '' }}">{{ 'AI Studio' if j.mode == 'ai_generated' else 'Uploaded' }}</span>
                                     <span>Sponsor: <strong>{{ j.sponsor_name }}</strong></span>
+                                    {% if j.duration_seconds %}<span>{{ '%.1fs'|format(j.duration_seconds) }}</span>{% endif %}
                                     <span>Placement: {{ j.placement }}</span>
                                     {% if j.category_slug %}<span>Desk: {{ j.category_slug }}</span>{% endif %}
                                     <span>{{ j.play_count or 0 }} blends</span>
                                 </div>
-                                <audio controls preload="none" src="{{ j.audio_url }}" class="pod-jingle-audio"></audio>
-                                {% if j.lead_in_cue or j.script_text %}
+                                <audio controls preload="metadata" src="{{ j.audio_url }}" class="pod-jingle-audio"></audio>
+                                {% if j.prompt_brief or j.lead_in_cue or j.script_text %}
                                 <div class="pod-cues-preview">
+                                    {% if j.prompt_brief %}<div><strong>Description:</strong> {{ j.prompt_brief[:240] }}{% if j.prompt_brief|length > 240 %}&hellip;{% endif %}</div>{% endif %}
                                     {% if j.lead_in_cue %}<div><strong>Host Lead-in:</strong> &ldquo;{{ j.lead_in_cue }}&rdquo;</div>{% endif %}
                                     {% if j.script_text %}<div><strong>Spot Script:</strong> {{ j.script_text[:200] }}{% if j.script_text|length > 200 %}&hellip;{% endif %}</div>{% endif %}
                                 </div>
                                 {% endif %}
                                 <div class="pod-item-actions">
+                                    <button type="button" class="nr-btn nr-btn--sm" onclick='editJingle({{ j.to_dict()|tojson }})'>Edit</button>
                                     <button type="button" class="nr-btn nr-btn--sm" onclick="toggleJingle({{ j.id }})">{{ 'Pause' if j.is_active else 'Activate' }}</button>
                                     <button type="button" class="nr-btn nr-btn--sm" style="color:#b91c1c;" onclick="deleteJingle({{ j.id }})">Delete</button>
                                 </div>
@@ -796,6 +811,7 @@ async function uploadJingleFile(input) {
         const pbox = document.getElementById('jg-preview-box');
         const paud = document.getElementById('jg-preview-audio');
         paud.src = res.url;
+        paud.load();
         pbox.style.display = 'block';
         lbl.textContent = 'Uploaded: ' + file.name;
         podNotify('Audio jingle uploaded! Listen below and click Save & Activate.', 'success');
@@ -814,23 +830,25 @@ async function generateAiJingle() {
     const cta = document.getElementById('jg-cta').value.trim();
     const customScript = document.getElementById('jg-script').value.trim();
     if (!sponsor && !brief && !customScript) {
-        podNotify('Enter sponsor name and ad details first.', 'warning');
+        podNotify('Enter sponsor name and jingle description first.', 'warning');
         return;
     }
     const btn = document.getElementById('jg-gen-btn');
     const st = document.getElementById('jg-gen-status');
     btn.disabled = true;
     btn.textContent = 'Producing Studio Jingle...';
-    st.textContent = 'Writing spot, voicing hosts & mixing chime + music bed...';
+    st.textContent = 'Writing commercial copy, voicing talent & mixing musical beat + broadcast chimes...';
     try {
         const res = await fetch('{{ url_for("admin.audio_jingle_generate") }}', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': POD_CSRF },
             body: JSON.stringify({
                 sponsor_name: sponsor,
+                description: brief,
                 brief: brief,
                 cta: cta,
                 style_preset: document.getElementById('jg-style').value,
+                voice_mode: document.getElementById('jg-voice').value,
                 duration_seconds: parseInt(document.getElementById('jg-target-dur').value || '15', 10),
                 music_bed: document.getElementById('jg-music-bed').checked ? '1' : '0',
                 custom_script: customScript,
@@ -851,16 +869,61 @@ async function generateAiJingle() {
         const pbox = document.getElementById('jg-preview-box');
         const paud = document.getElementById('jg-preview-audio');
         paud.src = data.audio_url;
+        paud.load();
         pbox.style.display = 'block';
         st.textContent = `Ready (${data.duration_label || data.duration_seconds + 's'}) — preview below, then click Save & Activate!`;
-        podNotify('AI Studio jingle mastered! Preview it below.', 'success');
+        podNotify('AI Musical Jingle mastered in 44.1kHz stereo! Click Play below to listen.', 'success');
     } catch (err) {
         st.textContent = err.message;
         podNotify(err.message, 'error');
     } finally {
         btn.disabled = false;
-        btn.textContent = 'Generate AI Jingle Audio';
+        btn.textContent = 'Generate AI Musical Jingle';
     }
+}
+
+function editJingle(j) {
+    document.getElementById('jg-id').value = j.id || '';
+    setJingleMode(j.mode === 'upload' ? 'upload' : 'ai_generated');
+    document.getElementById('jg-sponsor').value = j.sponsor_name || '';
+    document.getElementById('jg-title').value = j.title || '';
+    document.getElementById('jg-brief').value = j.description || j.prompt_brief || '';
+    document.getElementById('jg-script').value = j.script_text || '';
+    document.getElementById('jg-audio-url').value = j.audio_url || '';
+    document.getElementById('jg-duration').value = j.duration_seconds || 0;
+    if (j.style_preset && document.querySelector(`#jg-style option[value="${j.style_preset}"]`)) {
+        document.getElementById('jg-style').value = j.style_preset;
+    }
+    document.getElementById('jg-music-bed').checked = j.music_bed !== false;
+    document.getElementById('jg-lead-in').value = j.lead_in_cue || '';
+    document.getElementById('jg-return').value = j.return_cue || '';
+    document.getElementById('jg-placement').value = j.placement || 'both';
+    document.getElementById('jg-cat').value = j.category_slug || '';
+    document.getElementById('jg-prio').value = j.priority || 10;
+    if (j.audio_url) {
+        const pbox = document.getElementById('jg-preview-box');
+        const paud = document.getElementById('jg-preview-audio');
+        paud.src = j.audio_url;
+        paud.load();
+        pbox.style.display = 'block';
+    }
+    document.getElementById('jg-form-heading').textContent = 'Edit Mid-Roll Audio Jingle';
+    document.getElementById('jg-save-btn').textContent = 'Update & Activate Jingle';
+    document.getElementById('jg-reset-btn').style.display = 'inline-flex';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetJingleForm() {
+    document.getElementById('jingle-form').reset();
+    document.getElementById('jg-id').value = '';
+    document.getElementById('jg-storage-key').value = '';
+    document.getElementById('jg-duration').value = '0';
+    document.getElementById('jg-preview-box').style.display = 'none';
+    document.getElementById('jg-gen-status').textContent = '';
+    document.getElementById('jg-form-heading').textContent = 'Add Mid-Roll Audio Jingle';
+    document.getElementById('jg-save-btn').textContent = 'Save & Activate Jingle';
+    document.getElementById('jg-reset-btn').style.display = 'none';
+    setJingleMode('ai_generated');
 }
 
 async function saveJingle(e) {
@@ -869,6 +932,7 @@ async function saveJingle(e) {
     const orig = btn.textContent;
     btn.disabled = true;
     btn.textContent = 'Saving...';
+    const descVal = document.getElementById('jg-brief').value.trim();
     const payload = {
         jingle_id: document.getElementById('jg-id').value || null,
         mode: document.getElementById('jg-mode').value,
@@ -878,7 +942,8 @@ async function saveJingle(e) {
         storage_key: document.getElementById('jg-storage-key').value.trim(),
         duration_seconds: parseFloat(document.getElementById('jg-duration').value || '0') || 0,
         script_text: document.getElementById('jg-script').value.trim(),
-        prompt_brief: document.getElementById('jg-brief').value.trim(),
+        description: descVal,
+        prompt_brief: descVal,
         style_preset: document.getElementById('jg-style').value,
         music_bed: document.getElementById('jg-music-bed').checked ? '1' : '0',
         lead_in_cue: document.getElementById('jg-lead-in').value.trim(),

@@ -85,61 +85,185 @@ def create_app(config_name=None):
     @app.context_processor
     def inject_ads():
         def get_active_ads(position):
+            from types import SimpleNamespace
             from app.models.ad import Advertisement
-            return Advertisement.query.filter_by(
-                position=position,
-                is_active=True
-                ).order_by(Advertisement.priority.desc()).limit(3).all()
+            from app.utils.ttl_cache import ttl_get_or_set
+
+            def _load_all_ads():
+                grouped = {}
+                try:
+                    rows = (
+                        Advertisement.query
+                        .filter_by(is_active=True)
+                        .order_by(Advertisement.priority.desc(), Advertisement.id.desc())
+                        .all()
+                    )
+                    for ad in rows:
+                        pos = (ad.position or '').strip()
+                        bucket = grouped.setdefault(pos, [])
+                        if len(bucket) < 3:
+                            bucket.append(SimpleNamespace(
+                                id=ad.id,
+                                title=ad.title,
+                                image_url=ad.image_url,
+                                link_url=ad.link_url,
+                                position=pos,
+                                priority=int(ad.priority or 0),
+                                is_active=True,
+                                category_id=ad.category_id,
+                            ))
+                except Exception:
+                    pass
+                return grouped
+
+            all_ads = ttl_get_or_set('global_active_ads', 120.0, _load_all_ads)
+            return all_ads.get(position, [])
         return {'get_active_ads': get_active_ads}
-    # Context processors — global template variables
+
+    # Context processors — global template variables (TTL-cached to save Supabase egress)
     @app.context_processor
     def inject_globals():
+        from types import SimpleNamespace
+        from flask import request as req
         from app.models.category import Category
         from app.models.article import Article
         from app.models.setting import SiteSetting
-        from sqlalchemy.orm import defer
+        from app.utils.ttl_cache import ttl_get_or_set
         from datetime import datetime, timezone
-        
-        now = datetime.now(timezone.utc)
-        now_str = now.strftime('%Y-%m-%d %H:%M:%S')
-        
-        # Breaking news for all pages (defer heavy JSON/text columns to save Supabase egress)
-        breaking_raw = (
-            Article.query
-            .options(defer(Article.content_blocks), defer(Article.searchable_text), defer(Article.ai_bullets))
-            .filter(Article.status == 'published')
-            .filter(Article.is_breaking == True)
-            .filter(Article.breaking_until.isnot(None))
-            .filter(Article.breaking_until > now_str)
-            .order_by(Article.published_at.desc())
-            .limit(5)
-            .all()
-            )
-        # Filter out expired
-        breaking = []
-        for article in breaking_raw:
+
+        path = getattr(req, 'path', '') or ''
+        skip_heavy = path.startswith(('/api/', '/static/', '/uploads/'))
+
+        def _load_breaking():
+            now = datetime.now(timezone.utc)
+            out = []
             try:
-                bu = article.breaking_until
-                if bu and bu.replace(tzinfo=timezone.utc) > now:
-                    breaking.append(article)
-            except:
+                rows = (
+                    db.session.query(
+                        Article.id,
+                        Article.slug,
+                        Article.title,
+                        Article.breaking_until,
+                        Article.published_at,
+                    )
+                    .filter(Article.status == 'published')
+                    .filter(Article.is_breaking == True)
+                    .filter(Article.breaking_until.isnot(None))
+                    .filter(Article.breaking_until > now)
+                    .order_by(Article.published_at.desc())
+                    .limit(5)
+                    .all()
+                )
+                from app.utils.story_quality import strip_wire_headline_prefix
+                for r in rows:
+                    bu = r.breaking_until
+                    if bu:
+                        bu_utc = bu if bu.tzinfo else bu.replace(tzinfo=timezone.utc)
+                        if bu_utc > now:
+                            out.append(SimpleNamespace(
+                                id=r.id,
+                                slug=r.slug,
+                                title=r.title,
+                                display_title=strip_wire_headline_prefix(r.title),
+                                breaking_until=bu,
+                                published_at=r.published_at,
+                            ))
+            except Exception:
                 pass
+            return out
+
+        def _load_categories():
+            try:
+                rows = Category.query.filter_by(is_active=True).order_by(Category.name).all()
+                return [
+                    SimpleNamespace(
+                        id=c.id,
+                        name=c.name,
+                        slug=c.slug,
+                        color=c.color,
+                        description=c.description,
+                        sort_order=c.sort_order,
+                        is_active=c.is_active,
+                    )
+                    for c in rows
+                ]
+            except Exception:
+                return []
+
+        breaking = [] if skip_heavy else ttl_get_or_set('global_breaking', 60.0, _load_breaking)
+        categories = [] if skip_heavy else ttl_get_or_set('global_categories', 180.0, _load_categories)
+
         try:
             site_settings = SiteSetting.get_all()
         except Exception:
             site_settings = dict(SiteSetting.DEFAULTS)
+
+        now_utc = datetime.now(timezone.utc)
         return {
             'site_name': app.config['SITE_NAME'],
             'site_url': app.config.get('SITE_URL', 'https://alendtrendnews.com'),
             'site_description': app.config['SITE_DESCRIPTION'],
-            'categories': Category.query.filter_by(is_active=True).order_by(Category.name).all(),
-            'current_year': datetime.utcnow().year,
-            'current_datetime': datetime.utcnow(),
+            'categories': categories,
+            'current_year': now_utc.year,
+            'current_datetime': now_utc,
             'breaking': breaking,
             'site_settings': site_settings,
             'enable_audio_briefing': str(site_settings.get('enable_audio_briefing', '1')).strip() != '0',
-            }
-    
+        }
+
+    # Smart HTTP Cache-Control + Gzip compression to cut Render bandwidth & Supabase queries
+    @app.after_request
+    def _optimize_http_delivery(response):
+        import gzip
+        from flask import request as req
+        from flask_login import current_user
+
+        path = req.path or ''
+        # 1. Cache-Control policy (respect explicit headers already set by routes)
+        if 'Cache-Control' not in response.headers:
+            if path.startswith(('/static/', '/uploads/')) and response.status_code == 200:
+                response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+            elif req.method != 'GET' or path.startswith(('/admin', '/auth', '/account', '/api/')):
+                response.headers['Cache-Control'] = 'private, no-store'
+            elif response.status_code == 200:
+                is_auth = False
+                try:
+                    is_auth = bool(current_user.is_authenticated)
+                except Exception:
+                    is_auth = False
+                if is_auth:
+                    response.headers['Cache-Control'] = 'private, no-store'
+                elif path in ('/sitemap.xml', '/news-sitemap.xml', '/robots.txt', '/ads.txt', '/llms.txt'):
+                    response.headers['Cache-Control'] = 'public, max-age=600, s-maxage=1800, stale-while-revalidate=3600'
+                else:
+                    response.headers['Cache-Control'] = 'public, max-age=60, s-maxage=180, stale-while-revalidate=600'
+
+        # 2. Lightweight Gzip compression for HTML / JSON / XML / CSS / JS (>1.5KB)
+        try:
+            accept_enc = (req.headers.get('Accept-Encoding') or '').lower()
+            ctype = (response.content_type or '').lower()
+            if (
+                'gzip' in accept_enc
+                and not response.direct_passthrough
+                and 'Content-Encoding' not in response.headers
+                and response.status_code in (200, 201)
+                and any(t in ctype for t in ('text/', 'application/json', 'application/xml', 'application/javascript'))
+            ):
+                raw = response.get_data()
+                if len(raw) >= 1536:
+                    compressed = gzip.compress(raw, compresslevel=5)
+                    if len(compressed) < len(raw):
+                        response.set_data(compressed)
+                        response.headers['Content-Encoding'] = 'gzip'
+                        response.headers['Content-Length'] = str(len(compressed))
+                        vary = response.headers.get('Vary', '')
+                        if 'Accept-Encoding' not in vary:
+                            response.headers['Vary'] = f'{vary}, Accept-Encoding'.strip(', ')
+        except Exception:
+            pass
+
+        return response
+
     # Template filters
     from app.utils.helpers import format_datetime, time_ago, make_excerpt, strip_html, reading_time
     from app.utils.audio_narrator import estimate_audio_duration, format_duration

@@ -159,56 +159,35 @@ class Article(db.Model):
             .all()
             )
     def get_related_stories(self, limit=8):
-        """Get related + featured + editor's picks for 'More to Read'."""
+        """Get related + featured + editor's picks for 'More to Read' with deferred heavy columns."""
+        from sqlalchemy import or_
+        from sqlalchemy.orm import defer, joinedload
         from app.models.article import Article
-         # Get IDs to include
-        story_ids = set()
-        # Related by category
+
+        opts = (
+            joinedload(Article.category),
+            defer(Article.content_blocks),
+            defer(Article.searchable_text),
+            defer(Article.ai_bullets),
+        )
+        filters = [Article.is_editors_pick == True, Article.is_featured == True]
         if self.category_id:
-            related = (
-                Article.query
-                .filter(Article.status == 'published')
-                .filter(Article.id != self.id)
-                .filter(Article.category_id == self.category_id)
-                .order_by(Article.published_at.desc())
-                .limit(4)
-                .all()
-                )
-            for a in related:
-                story_ids.add(a.id)
-                # Editors picks
-        picks = (
+            filters.insert(0, Article.category_id == self.category_id)
+
+        candidates = (
             Article.query
+            .options(*opts)
             .filter(Article.status == 'published')
             .filter(Article.id != self.id)
-            .filter(Article.is_editors_pick == True)
+            .filter(or_(*filters))
             .order_by(Article.published_at.desc())
-            .limit(4)
+            .limit(max(12, limit * 2))
             .all()
-            )
-        for a in picks:
-            story_ids.add(a.id)
-        # Featured
-        featured = (
-            Article.query
-            .filter(Article.status == 'published')
-            .filter(Article.id != self.id)
-            .filter(Article.is_featured == True)
-            .order_by(Article.published_at.desc())
-            .limit(4)
-            .all()
-            )
-        for a in featured:
-            story_ids.add(a.id)
-        # Get unique articles limited to 8
-        from app.extensions import db
-        return (
-            Article.query
-            .filter(Article.id.in_(story_ids))
-            .order_by(Article.published_at.desc())
-            .limit(limit)
-            .all()
-            )
+        )
+        # Prefer same-category stories first, then remaining picks/featured
+        same_cat = [a for a in candidates if self.category_id and a.category_id == self.category_id]
+        others = [a for a in candidates if not (self.category_id and a.category_id == self.category_id)]
+        return (same_cat + others)[:limit]
     def create_revision(self, user_id, change_summary=''):
         """Save current state as a revision."""
         revision_number = self.revisions.count() + 1

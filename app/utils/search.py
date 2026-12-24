@@ -1,16 +1,27 @@
 from app.extensions import db
 from app.models.article import Article
 from sqlalchemy import or_
+from sqlalchemy.orm import defer, joinedload
+
+
+def _card_opts():
+    return (
+        joinedload(Article.category),
+        joinedload(Article.author),
+        defer(Article.content_blocks),
+        defer(Article.searchable_text),
+        defer(Article.ai_bullets),
+    )
+
 
 def search_articles(query: str, limit: int = 20, offset: int = 0):
-    """Basic search that works on both SQLite and PostgreSQL."""
+    """Basic search that works on both SQLite and PostgreSQL with deferred heavy columns."""
     if not query or len(query.strip()) < 2:
         return [], 0
-    
+
     query = query.strip()
     search_term = f'%{query}%'
-    
-    # Simple LIKE-based search (works on all databases)
+
     search_query = (
         Article.query
         .filter(Article.status == 'published')
@@ -24,44 +35,27 @@ def search_articles(query: str, limit: int = 20, offset: int = 0):
             )
         )
     )
-    
-    # Get total count
+
     total = search_query.count()
-    
-    # Order by recency
     results = (
         search_query
+        .options(*_card_opts())
         .order_by(Article.published_at.desc())
         .limit(limit)
         .offset(offset)
         .all()
     )
-    
     return results, total
 
+
 def related_articles(article, limit=4):
-    """Find related articles by category."""
-    if not article.category_id:
-        return []
-    
-    related = (
-        Article.query
-        .filter(Article.status == 'published')
-        .filter(Article.id != article.id)
-        .filter(Article.category_id == article.category_id)
-        .order_by(Article.published_at.desc())
-        .limit(limit)
-        .all()
-    )
-    
-    return related
-def get_related_by_category(article, limit=4):
-    """Get related articles from same category."""
+    """Find related articles by category with deferred heavy columns."""
     if not article or not article.category_id:
         return []
-    
+
     return (
         Article.query
+        .options(*_card_opts())
         .filter(Article.status == 'published')
         .filter(Article.id != article.id)
         .filter(Article.category_id == article.category_id)
@@ -70,18 +64,22 @@ def get_related_by_category(article, limit=4):
         .all()
     )
 
+
+def get_related_by_category(article, limit=4):
+    """Get related articles from same category with deferred heavy columns."""
+    return related_articles(article, limit=limit)
+
+
 def get_related_by_tags(article, limit=4):
-    """Get articles with similar content."""
+    """Get recent articles excluding current story with deferred heavy columns."""
     if not article:
         return []
-    
-    # Simple: get more from same category, excluding already fetched
-    existing_ids = {article.id}
-    
+
     return (
         Article.query
+        .options(*_card_opts())
         .filter(Article.status == 'published')
-        .filter(~Article.id.in_(existing_ids))
+        .filter(Article.id != article.id)
         .order_by(Article.published_at.desc())
         .limit(limit)
         .all()

@@ -179,3 +179,102 @@ def test_alendtrend_podcasts_and_jingles_end_to_end(app):
         m_blend = _master_podcast_stereo_mp3([sample_mp3] * 5, turns, intro_boundary_idx=1, midroll_insert={'after_idx': 3, 'pcm': jpcm})
         assert m_plain is not None and m_blend is not None
         assert m_blend[1] > m_plain[1] + 1.0
+
+
+def test_python313_pure_pcm_ops_and_audible_44khz_musical_jingle(app):
+    """Verify jingle sound & mid-roll mastering work identically even when stdlib audioop is absent (Python 3.13+)."""
+    import miniaudio
+    import app.utils.audio_jingles as aj
+    from app.utils.audio_jingles import _PurePcmOps, generate_ai_jingle_mp3, decode_audio_to_studio_pcm
+    from app.utils.audio_narrator import _master_podcast_stereo_mp3
+
+    sample_mp3 = _make_valid_test_mp3()
+
+    async def _fake_synth(*args, **kwargs):
+        return sample_mp3, 1.4
+
+    with patch.object(aj, 'pcm_ops', _PurePcmOps), \
+         patch('app.utils.audio_narrator._synth_one_turn', side_effect=_fake_synth), \
+         patch('app.utils.audio_jingles.generate_ai_jingle_script', return_value={
+             'turns': [{'speaker': 'A', 'text': 'Fast transfers with OPay!'}],
+             'script_text': 'Fast transfers with OPay!',
+             'lead_in_cue': "Let's take a quick break to hear from OPay.",
+             'return_cue': 'Welcome back to AlendtrendNews!',
+         }):
+        res = generate_ai_jingle_mp3(
+            sponsor_name='OPay',
+            brief='Energetic Afrobeats spot about instant zero-fee transfers and 20% festive cashback.',
+            cta='Download OPay today.',
+            style='afrobeats_groove',
+            music_bed=True,
+            voice_mode='maya',
+            site_name='AlendtrendNews',
+        )
+        assert res['ok'] is True
+        mp3 = res['mp3_bytes']
+        assert len(mp3) > 25000
+        # Must decode at 44.1kHz stereo with clearly audible intro hook + voice + outro music!
+        dec = miniaudio.decode(mp3, output_format=miniaudio.SampleFormat.SIGNED16, nchannels=2, sample_rate=44100)
+        raw = dec.samples.tobytes()
+        sec_bytes = 44100 * 4
+        intro_rms = _PurePcmOps.rms(raw[:int(sec_bytes * 1.2)], 2)
+        mid_rms = _PurePcmOps.rms(raw[int(sec_bytes * 1.4):int(sec_bytes * 2.5)], 2)
+        outro_rms = _PurePcmOps.rms(raw[-int(sec_bytes * 1.1):-int(sec_bytes * 0.2)], 2)
+        assert intro_rms > 900, f'Intro musical hook too quiet: {intro_rms}'
+        assert mid_rms > 1500, f'Voice + ducked beat too quiet: {mid_rms}'
+        assert outro_rms > 700, f'Outro musical sting too quiet: {outro_rms}'
+
+        # Mid-roll stereo mastering must succeed with PurePcmOps (zero fallback drop!)
+        jpcm, jdur = decode_audio_to_studio_pcm(mp3)
+        assert jdur >= 3.5
+        turns = [
+            {'speaker': 'A', 'text': 'One.'},
+            {'speaker': 'B', 'text': 'Two.'},
+            {'speaker': 'A', 'text': 'Three.'},
+            {'speaker': 'B', 'text': 'Break.', '_jingle_lead_in': True},
+            {'speaker': 'A', 'text': 'Back.', '_jingle_return': True},
+        ]
+        m_plain = _master_podcast_stereo_mp3([sample_mp3] * 5, turns, intro_boundary_idx=1)
+        m_blend = _master_podcast_stereo_mp3([sample_mp3] * 5, turns, intro_boundary_idx=1, midroll_insert={'after_idx': 3, 'pcm': jpcm})
+        assert m_plain is not None and m_blend is not None
+        assert m_blend[1] >= m_plain[1] + jdur
+
+
+def test_jingle_description_saved_and_limit_proof_headers(app):
+    """Verify jingle descriptions persist for uploaded & AI spots, and public routes send CDN Cache-Control + gzip."""
+    client = app.test_client()
+    _login_admin(client)
+
+    r_save = client.post('/admin/podcasts/jingles/save', json={
+        'title': 'OPay Festive Campaign',
+        'sponsor_name': 'OPay',
+        'mode': 'upload',
+        'audio_url': 'https://example.com/opay.mp3',
+        'description': 'High-energy festive spot promoting 20% cashback on bills and instant transfers.',
+        'style_preset': 'afrobeats_groove',
+        'placement': 'both',
+        'is_active': '1',
+    })
+    assert r_save.status_code == 200
+    jdata = r_save.get_json()['jingle']
+    assert '20% cashback' in jdata['description']
+    assert jdata['prompt_brief'] == jdata['description']
+
+    # Admin pages stay private no-store
+    r_adm = client.get('/admin/podcasts')
+    assert r_adm.status_code == 200
+    assert 'no-store' in (r_adm.headers.get('Cache-Control') or '')
+    assert '20% cashback' in r_adm.get_data(as_text=True)
+
+    # Logout and verify anonymous homepage & sitemap return public CDN Cache-Control + gzip
+    client.get('/auth/logout')
+    r_home = client.get('/', headers={'Accept-Encoding': 'gzip'})
+    assert r_home.status_code == 200
+    assert 'public' in (r_home.headers.get('Cache-Control') or '')
+    assert 's-maxage=' in (r_home.headers.get('Cache-Control') or '')
+
+    r_sm = client.get('/sitemap.xml')
+    assert r_sm.status_code == 200
+    assert 'public' in (r_sm.headers.get('Cache-Control') or '')
+    assert 'nigeria-tech-ecosystem-record-funding' in r_sm.get_data(as_text=True)
+

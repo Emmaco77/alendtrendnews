@@ -10,10 +10,21 @@ class Config:
     
     # Database — SQLite for local, Supabase for production
     SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL', 'sqlite:///news.db')
-    SQLALCHEMY_ENGINE_OPTIONS = {
-        'pool_pre_ping': True,
-        'pool_recycle': 240,
-    }
+    _is_pg = SQLALCHEMY_DATABASE_URI.startswith(('postgres://', 'postgresql://'))
+    SQLALCHEMY_ENGINE_OPTIONS = (
+        {
+            'pool_pre_ping': True,
+            'pool_recycle': 240,
+            'pool_size': 3,
+            'max_overflow': 3,
+            'pool_timeout': 15,
+        }
+        if _is_pg
+        else {
+            'pool_pre_ping': True,
+            'pool_recycle': 240,
+        }
+    )
     
     # Cloudinary
     CLOUDINARY_CLOUD_NAME = os.getenv('CLOUDINARY_CLOUD_NAME', '')

@@ -22,6 +22,7 @@ from app.models.podcast import (
 from app.models.setting import SiteSetting
 from app.utils.audio_jingles import (
     JINGLE_STYLES,
+    JINGLE_VOICES,
     generate_ai_jingle_mp3,
     probe_audio_duration_seconds,
 )
@@ -143,6 +144,7 @@ def register_podcast_routes(admin_bp):
             categories=categories,
             recent_articles=recent_articles,
             jingle_styles=JINGLE_STYLES,
+            jingle_voices=JINGLE_VOICES,
             jingles_enabled=settings.get('enable_audio_jingles', '1') == '1',
             stats=stats,
             site_name=settings.get('site_name') or current_app.config.get('SITE_NAME') or 'AlendtrendNews',
@@ -345,15 +347,16 @@ def register_podcast_routes(admin_bp):
         ensure_podcast_tables()
         data = request.get_json(silent=True) or {}
         sponsor_name = str(data.get('sponsor_name') or '').strip()[:140]
-        brief = str(data.get('brief') or '').strip()[:700]
+        brief = str(data.get('description') or data.get('brief') or '').strip()[:900]
         cta = str(data.get('cta') or '').strip()[:240]
-        style = str(data.get('style_preset') or 'upbeat_radio').strip().lower()
+        style = str(data.get('style_preset') or 'afrobeats_groove').strip().lower()
+        voice_mode = str(data.get('voice_mode') or 'auto').strip().lower()
         duration_sec = _parse_int(data.get('duration_seconds'), 15) or 15
         music_bed = str(data.get('music_bed', '1')).strip().lower() in ('1', 'true', 'yes', 'on')
         custom_script = str(data.get('custom_script') or '').strip()[:1200]
 
         if not sponsor_name and not brief and not custom_script:
-            return jsonify({'ok': False, 'error': 'Enter a sponsor name and brief (or custom script) to generate a jingle.'}), 400
+            return jsonify({'ok': False, 'error': 'Enter a sponsor name and jingle description (or custom script) first.'}), 400
 
         settings = SiteSetting.get_all()
         site_name = settings.get('site_name') or current_app.config.get('SITE_NAME') or 'AlendtrendNews'
@@ -368,6 +371,7 @@ def register_podcast_routes(admin_bp):
                 music_bed=music_bed,
                 custom_script=custom_script,
                 site_name=site_name,
+                voice_mode=voice_mode,
             )
             up = _store_media_bytes(
                 res['mp3_bytes'],
@@ -431,9 +435,9 @@ def register_podcast_routes(admin_bp):
         except (TypeError, ValueError):
             pass
         j.script_text = str(data.get('script_text') or '').strip()[:2500]
-        j.prompt_brief = str(data.get('prompt_brief') or '').strip()[:1500]
-        style = str(data.get('style_preset') or 'upbeat_radio').strip().lower()
-        j.style_preset = style if style in JINGLE_STYLES else 'upbeat_radio'
+        j.prompt_brief = str(data.get('description') or data.get('prompt_brief') or '').strip()[:1500]
+        style = str(data.get('style_preset') or 'afrobeats_groove').strip().lower()
+        j.style_preset = style if style in JINGLE_STYLES else 'afrobeats_groove'
         j.music_bed = str(data.get('music_bed', '1')).strip().lower() in ('1', 'true', 'yes', 'on')
         j.lead_in_cue = str(data.get('lead_in_cue') or '').strip()[:320]
         j.return_cue = str(data.get('return_cue') or '').strip()[:320]
