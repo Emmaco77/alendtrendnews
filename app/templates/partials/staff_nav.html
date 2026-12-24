@@ -1,0 +1,14 @@
+{% set links = [('dashboard','Overview'),('articles','Stories'),('new_article','New story'),('media_library','Media')] %}
+{% if current_user.can_moderate_comments() %}
+    {% set links = links + [('comments','Comments')] %}
+{% endif %}
+{% if current_user.role == 'admin' %}
+    {% set links = links + [('ai_newsroom','AI desk'),('podcasts_studio','Podcasts'),('manage_ads','Ads'),('manage_categories','Categories'),('users','Users')] %}
+{% endif %}
+<nav class="staff-nav" aria-label="Newsroom">
+    <div>
+        {% for route, label in links %}
+        <a href="{{ url_for('admin.' ~ route) }}"{% if request.endpoint == 'admin.' ~ route or (route == 'articles' and request.endpoint == 'admin.edit_article') %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+    </div>
+</nav>

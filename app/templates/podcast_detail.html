@@ -5,6 +5,7 @@
 {% block seo %}
 {%- set _ep_desc = (episode.subtitle or episode.description or ('Listen or watch ' ~ episode.title ~ ' on ' ~ site_name))[:200] -%}
 {%- set _ep_img = episode.cover_image or (site_url ~ '/static/images/logo.jpg') -%}
+{% if _ep_img.startswith('/') and not _ep_img.startswith('//') %}{% set _ep_img = site_url ~ _ep_img %}{% endif %}
 <meta name="description" content="{{ _ep_desc }}">
 <meta property="og:site_name" content="{{ site_name }}">
 <meta property="og:type" content="{{ 'video.other' if episode.media_type == 'video' else 'article' }}">

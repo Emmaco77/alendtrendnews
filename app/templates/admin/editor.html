@@ -8,7 +8,7 @@
     <!-- TOP BAR -->
     <div class="editor-topbar">
         <div class="editor-topbar-left">
-            <a href="{{ url_for('admin.articles') }}" class="editor-back-btn">
+            <a href="{{ url_for('admin.articles') }}" aria-label="Back to stories" class="editor-back-btn">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             </a>
             <div>
@@ -18,7 +18,7 @@
                     <span class="editor-status-badge editor-status-{{ article.status }}">{{ article.status }}</span>
                     {% endif %}
                     <span class="editor-word-count" id="word-count">0 words</span>
-                    <span class="editor-auto-save" id="auto-save-indicator" style="display:none">Draft saved</span>
+                    <span class="editor-auto-save" role="status" id="auto-save-indicator" style="display:none">Draft saved</span>
                 </div>
             </div>
         </div>
@@ -31,12 +31,14 @@
             {% endif %}
             <button type="button" onclick="submitForm('save')" class="editor-btn editor-btn-ghost">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-                Save Draft
+                {{ 'Save changes' if article and article.status != 'draft' else 'Save draft' }}
             </button>
+            {% if current_user.role != 'reporter' and (not article or article.status != 'published') %}
             <button type="button" onclick="submitForm('publish')" class="editor-btn editor-btn-primary">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12 10 17 19 8"/></svg>
                 Publish
             </button>
+            {% endif %}
         </div>
     </div>
 
@@ -56,8 +58,8 @@
 
             <!-- Title -->
             <div class="editor-title-box">
-                <textarea id="article-title" placeholder="Write your headline..." rows="2" class="editor-headline-input">{{ article.title if article else '' }}</textarea>
-                <input type="text" id="article-subtitle" placeholder="Subtitle or deck (optional)" value="{{ article.subtitle if article else '' }}" class="editor-subtitle-input">
+                <textarea id="article-title" aria-label="Headline" placeholder="Write your headline..." rows="2" class="editor-headline-input">{{ article.title if article else '' }}</textarea>
+                <textarea id="article-subtitle" aria-label="Subtitle" rows="1" placeholder="Subtitle or deck (optional)" class="editor-subtitle-input">{{ article.subtitle or '' if article else '' }}</textarea>
             </div>
 
             <!-- Blocks -->
@@ -238,6 +240,7 @@
     <input type="hidden" name="featured_image_credit" id="f-fcredit">
     <input type="hidden" name="change_summary" id="f-csummary">
     <input type="hidden" name="action" id="f-action">
+    <input type="hidden" name="reset_breaking" id="reset-breaking" value="">
     <input type="hidden" name="breaking_duration" id="f-breaking-duration" value="180">
 </form>
 
@@ -281,7 +284,7 @@ function createBlock(block, index) {
     
     html += `<div class="editor-block-header">
         <span class="editor-block-type">${type}</span>
-        <button type="button" onclick="removeBlock(${index})" class="editor-block-remove">
+        <button type="button" onclick="removeBlock(${index})" class="editor-block-remove" aria-label="Remove block">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
         </button>
     </div>`;
@@ -297,13 +300,13 @@ function createBlock(block, index) {
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>
                 </button>
             </div>
-            <div class="editor-para-content" contenteditable="true" id="para-${index}" oninput="updateParaBlock(${index})">${block.content || ''}</div>`;
+            <div class="editor-para-content" contenteditable="true" role="textbox" aria-label="Paragraph" aria-multiline="true" id="para-${index}" oninput="updateParaBlock(${index})">${block.content || ''}</div>`;
     } else if (type === 'heading') {
         html += `<input type="text" value="${escHtml(block.content || '')}" onchange="updateBlock(${index},'content',this.value)" placeholder="Section heading..." class="editor-heading-input">`;
     } else if (type === 'image') {
         html += `
             <div class="editor-image-block">
-                ${block.url ? `<div class="editor-block-image"><img src="${block.url}" alt="${escHtml(block.alt || '')}"></div>` : '<div class="editor-image-empty"><span>No image</span></div>'}
+                ${block.url ? `<div class="editor-block-image"><img src="${escHtml(block.url)}" alt="${escHtml(block.alt || '')}"></div>` : '<div class="editor-image-empty"><span>No image</span></div>'}
                 <div class="editor-image-row">
                     <input type="text" value="${escHtml(block.url || '')}" onchange="updateBlock(${index},'url',this.value);renderBlocks()" placeholder="Image URL" class="editor-input-flex" id="img-url-${index}">
                     <button type="button" onclick="document.getElementById('bimg-${index}').click()" class="editor-btn editor-btn-ghost editor-btn-sm">Upload</button>
@@ -437,13 +440,42 @@ document.addEventListener('click', e => {
     if (e.target.closest('.editor-para-content')) setTimeout(updateFormatButtons, 10);
 });
 
+// Preserve the selected text when pressing a formatting control.
+document.addEventListener('mousedown', e => {
+    if (e.target.closest('.editor-format-btn')) e.preventDefault();
+});
 function insertLink(index) {
     const el = document.getElementById('para-' + index);
     if (!el) return;
     el.focus();
-    const url = prompt('Enter URL (https://...)', 'https://');
-    if (!url) return;
-    document.execCommand('createLink', false, url);
+    const selection = window.getSelection();
+    const range = selection.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+    if (!range || !el.contains(range.commonAncestorContainer)) return;
+    const value = prompt('Paste a link or website address')?.trim();
+    if (!value) return;
+    let url;
+    try {
+        const target = value.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : 'https://' + value;
+        url = new URL(target, location.origin);
+        if (!['https:', 'http:', 'mailto:', 'tel:'].includes(url.protocol)) throw new Error();
+    } catch {
+        alert('Use a valid website, email or telephone link.');
+        return;
+    }
+    selection.removeAllRanges();
+    selection.addRange(range);
+    if (range.collapsed) {
+        const a = document.createElement('a');
+        a.href = url.href;
+        a.textContent = value;
+        range.insertNode(a);
+        range.setStartAfter(a);
+        range.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(range);
+    } else {
+        document.execCommand('createLink', false, url.href);
+    }
     updateParaBlock(index);
 }
 
@@ -593,7 +625,18 @@ function updateWordCount() {
 // SUBMIT
 // ============================================
 
-function submitForm(action) {
+let saving = null;
+let submitting = false;
+async function submitForm(action) {
+    if (submitting) return;
+    submitting = true;
+    if (saving) await saving;
+    const form = prepareForm(action);
+    if (form) form.submit();
+    else submitting = false;
+}
+
+function prepareForm(action) {
     const title = document.getElementById('article-title').value.trim();
     if (!title) { alert('Please enter a headline.'); return; }
     
@@ -619,7 +662,7 @@ function submitForm(action) {
     document.getElementById('f-csummary').value = document.getElementById('change-summary')?.value || '';
     document.getElementById('f-action').value = action;
     document.getElementById('f-breaking-duration').value = breakingDurationMinutes;
-    document.getElementById('editor-form').submit();
+    return document.getElementById('editor-form');
 }
 
 // ============================================
@@ -631,6 +674,7 @@ function toggleBreakingOptions() {
     document.getElementById('breaking-options').style.display = document.getElementById('article-breaking').checked ? 'block' : 'none';
 }
 function setBreakingDuration(hours) {
+    document.getElementById('reset-breaking').value = '1';
     breakingDurationMinutes = hours * 60;
     document.querySelectorAll('.editor-duration-btn').forEach(b => b.classList.remove('editor-duration-active'));
     const btn = document.getElementById('dur-' + hours);
@@ -640,6 +684,7 @@ function setBreakingDuration(hours) {
 function setBreakingDurationCustom() {
     const minutes = parseInt(document.getElementById('custom-duration').value);
     if (minutes && minutes > 0 && minutes <= 1440) {
+        document.getElementById('reset-breaking').value = '1';
         breakingDurationMinutes = minutes;
         document.querySelectorAll('.editor-duration-btn').forEach(b => b.classList.remove('editor-duration-active'));
     }
@@ -651,53 +696,62 @@ function setBreakingDurationCustom() {
 
 document.getElementById('featured-url-manual').addEventListener('input', function() {
     document.getElementById('featured-image-url').value = this.value;
-    if (this.value) document.getElementById('featured-image-preview').innerHTML = `<img src="${this.value}" alt="Featured">`;
+    const preview = document.getElementById('featured-image-preview');
+    preview.replaceChildren();
+    if (this.value) {
+        const image = new Image();
+        image.alt = 'Featured';
+        image.src = this.value;
+        preview.append(image);
+    }
 });
 
 document.addEventListener('keydown', function(e) {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); submitForm('save'); }
 });
 
-{% if article %}
-setInterval(() => {
-    const title = document.getElementById('article-title').value.trim();
-    if (!title) return;
-    contentBlocks.forEach((block, i) => {
-        if (block.type === 'paragraph') {
-            const el = document.getElementById('para-' + i);
-            if (el) block.content = el.innerHTML;
-        }
+const headings = document.querySelectorAll('#article-title, #article-subtitle');
+function fitHeadings() {
+    headings.forEach(field => {
+        field.style.height = 'auto';
+        field.style.height = field.scrollHeight + 'px';
     });
-    const formData = new FormData();
-    formData.append('title', title);
-    formData.append('subtitle', document.getElementById('article-subtitle').value);
-    formData.append('content_type', selectedContentType);
-    formData.append('content_json', JSON.stringify(contentBlocks));
-    formData.append('category_id', document.getElementById('article-category').value);
-    formData.append('is_featured', document.getElementById('article-featured').checked ? 'on' : '');
-    formData.append('is_editors_pick', document.getElementById('article-editors-pick').checked ? 'on' : '');
-    formData.append('is_breaking', document.getElementById('article-breaking').checked ? 'on' : '');
-    formData.append('featured_image', document.getElementById('featured-image-url').value || document.getElementById('featured-url-manual').value);
-    formData.append('featured_image_alt', document.getElementById('featured-alt').value);
-    formData.append('featured_image_caption', document.getElementById('featured-caption')?.value || '');
-    formData.append('featured_image_credit', document.getElementById('featured-credit').value);
-    formData.append('breaking_duration', breakingDurationMinutes);
-    formData.append('action', 'save');
-    fetch('{{ url_for("admin.edit_article", article_id=article.id) }}', { method: 'POST', body: formData })
-        .then(() => {
-            const el = document.getElementById('auto-save-indicator');
-            el.style.display = 'inline'; el.textContent = 'Draft saved'; el.style.color = '#059669';
-            setTimeout(() => el.style.display = 'none', 2500);
-        }).catch(() => {});
-}, 30000);
-{% endif %}
-
-// ============================================
-// INIT
-// ============================================
-
+}
+headings.forEach(field => field.addEventListener('input', fitHeadings));
+window.addEventListener('resize', fitHeadings);
+document.fonts.ready.then(fitHeadings);
+fitHeadings();
 renderBlocks();
 if (contentBlocks.length === 0) addBlock('paragraph');
 updateWordCount();
+
+{% if article and article.status == 'draft' %}
+const indicator = document.getElementById('auto-save-indicator');
+const snapshot = form => new URLSearchParams(new FormData(form)).toString();
+let saved = snapshot(prepareForm('autosave'));
+setInterval(async () => {
+    if (submitting || saving || !document.getElementById('article-title').value.trim()) return;
+    const form = prepareForm('autosave');
+    const payload = snapshot(form);
+    if (payload === saved) return;
+    indicator.style.display = 'inline';
+    indicator.textContent = 'Saving…';
+    saving = (async () => {
+        try {
+            const response = await fetch(form.action, {method:'POST', body:new FormData(form)});
+            if (!response.ok || !(await response.json()).saved) throw new Error();
+            saved = payload;
+            indicator.textContent = 'Draft saved';
+            indicator.style.color = '#047857';
+            setTimeout(() => { indicator.style.display = 'none'; }, 2500);
+        } catch {
+            indicator.textContent = 'Not saved. Try saving manually.';
+            indicator.style.color = '#b91c1c';
+        }
+    })();
+    await saving;
+    saving = null;
+}, 30000);
+{% endif %}
 </script>
 {% endblock %}

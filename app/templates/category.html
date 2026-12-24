@@ -155,7 +155,7 @@
         {% endif %}
 
         <!-- Total count -->
-        <p class="category-total">Showing {{ (page - 1) * 10 + 1 if articles or lead else 0 }}–{{ [page * 10, total] | min }} of {{ total }} stories</p>
+        <p class="category-total" role="status">Showing {{ (page - 1) * 10 + 1 if articles or lead else 0 }}–{{ [page * 10, total] | min }} of {{ total }} stories</p>
 
     </div>
 </div>
@@ -164,8 +164,6 @@
 
 {% block extra_scripts %}
 <script>
-let currentPage = {{ page }};
-let hasMore = {{ 'true' if has_more else 'false' }};
 
 function loadMore(page) {
     const btn = document.getElementById('load-more-btn');
@@ -175,15 +173,17 @@ function loadMore(page) {
     fetch(`{{ url_for('main.category', slug=category.slug) }}?page=${page}`, {
         headers: {'X-Requested-With': 'XMLHttpRequest'}
     })
-    .then(r => r.text())
+    .then(r => {
+        if (!r.ok) throw new Error('Page unavailable');
+        return r.text();
+    })
     .then(html => {
         document.getElementById('category-grid').insertAdjacentHTML('beforeend', html);
-        currentPage = page;
-        
-        // Check if more pages exist
-        // Hide button if we've loaded all
-        const totalShown = document.querySelectorAll('.cat-item').length;
-        if (totalShown >= {{ total }}) {
+        const end = Math.min(page * 10, {{ total }});
+        document.querySelector('.category-total').textContent =
+            'Showing {{ (page-1)*10 + 1 }}–' + end + ' of {{ total }} stories';
+        // Keep the numbered, server-rendered navigation for direct visits.
+        if (end >= {{ total }}) {
             document.querySelector('.category-load-more').remove();
         } else {
             btn.textContent = 'Load More Stories';

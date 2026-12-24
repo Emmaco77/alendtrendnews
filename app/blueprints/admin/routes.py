@@ -27,6 +27,15 @@ from PIL import Image as PILImage
 admin_bp = Blueprint('admin', __name__)
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'mp4', 'webm', 'pdf'}
 
+@admin_bp.before_request
+def restrict_newsroom():
+    # Reader profile uploads and public sponsored links share this blueprint.
+    if (request.endpoint not in ('admin.upload_avatar', 'admin.ad_click')
+            and current_user.is_authenticated
+            and current_user.role not in ('admin', 'editor', 'author', 'reporter')):
+        abort(403)
+
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
@@ -241,7 +250,6 @@ def new_article():
 
         article = Article(
             title=title,
-            slug=slugify(title, max_length=200),
             subtitle=request.form.get('subtitle', '').strip(),
             content_type=request.form.get('content_type', 'article'),
             content_blocks=content_blocks,
@@ -293,7 +301,12 @@ def edit_article(article_id):
     categories = Category.query.filter_by(is_active=True).order_by(Category.name).all()
     
     if request.method == 'POST':
+        autosave = request.form.get('action') == 'autosave'
+        if autosave and article.status != 'draft':
+            return jsonify(saved=False), 409
         title = request.form.get('title', '').strip()
+        if autosave and not title:
+            return jsonify(saved=False), 400
         if not title:
             flash('Title is required.', 'error')
             return render_template('admin/editor.html', categories=categories, article=article)
@@ -305,6 +318,8 @@ def edit_article(article_id):
         try:
             content_blocks = json.loads(content_json)
         except json.JSONDecodeError:
+            if autosave:
+                return jsonify(saved=False), 400
             content_blocks = article.content_blocks
         
         breaking_duration = request.form.get('breaking_duration', '180')
@@ -323,15 +338,15 @@ def edit_article(article_id):
         article.featured_image_alt = request.form.get('featured_image_alt', '').strip() or None
         article.featured_image_caption = request.form.get('featured_image_caption', '').strip() or None
         article.featured_image_credit = request.form.get('featured_image_credit', '').strip() or None
-        # Breaking news — set ONCE
+        was_breaking = article.is_breaking
         article.is_breaking = request.form.get('is_breaking') == 'on'
-        if article.is_breaking:
-            article.breaking_until = datetime.now(timezone.utc) + timedelta(minutes=breaking_minutes)
-        else:
+        if not article.is_breaking:
             article.breaking_until = None
-            
-        # Schedule
-        article.publish_at = parse_datetime(request.form.get('publish_at'))
+        elif not was_breaking or request.form.get('reset_breaking') == '1':
+            article.breaking_until = datetime.now(timezone.utc) + timedelta(minutes=breaking_minutes)
+
+        if 'publish_at' in request.form:
+            article.publish_at = parse_datetime(request.form.get('publish_at'))
         
         # Live type handling
         if article.content_type == 'live':
@@ -339,6 +354,8 @@ def edit_article(article_id):
         article.update_searchable_text()
         db.session.commit()
         
+        if autosave:
+            return jsonify(saved=True)
         log_activity(current_user.id, 'edited', 'article', article.id, f'Edited: {article.title}')
         
         action = request.form.get('action', 'save')

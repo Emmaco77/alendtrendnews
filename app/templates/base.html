@@ -5,28 +5,61 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="google-site-verification" content="FKuymSRdgEe__rYCoBqemyDN_UBbIMzWC8oJ13oDvZA" />
     <!-- AdSense removed 2026-11-21: account rejected, replaced by Adsterra (see Social Bar code before </body>). -->
+    {% set site_url = site_url.rstrip('/') %}
+    {% set paginated = request.endpoint in ('main.category','main.author') and page is defined and page > 1 %}
+    {% set canonical = site_url ~ request.path ~ (('?page=' ~ page) if paginated else '') %}
+    {% set page_title %}{% block title %}Latest Nigerian News{% endblock %}{% if paginated %} – Page {{ page }}{% endif %} | {{ site_name }}{% endset %}
+    <title>{{ page_title }}</title>
+    <link rel="canonical" href="{{ canonical }}">
+    <meta name="theme-color" content="#0f172a">
+    {% if error_page or request.blueprint != 'main' or request.endpoint == 'main.search' or
+          (article is defined and article and article.status != 'published') or
+          (episode is defined and episode and episode.status != 'published') %}
+    <meta name="robots" content="noindex,follow">
+    {% else %}
+    <meta name="robots" content="max-image-preview:large">
+    {% endif %}
     {% block seo %}
-    <meta name="description" content="{{ site_description }}">
-    <meta property="og:title" content="{{ site_name }}">
-    <meta property="og:description" content="{{ site_description }}">
+    {% set descriptions = {
+        'main.about_us': 'Meet the team behind ' ~ site_name ~ ' and learn about our coverage of Nigeria and the world.',
+        'main.contact': 'Contact the ' ~ site_name ~ ' newsroom with a news tip, question or feedback.',
+        'main.advertise': 'Explore advertising placements and contact the ' ~ site_name ~ ' advertising team to book a campaign.',
+        'main.editorial_policy': 'Read how ' ~ site_name ~ ' reports, verifies and publishes news.',
+        'main.corrections': 'Find out how to report an error in a story and how our editors handle corrections.',
+        'main.privacy_policy': 'Learn how ' ~ site_name ~ ' collects, uses and protects your personal information.',
+        'main.terms_of_service': 'Read the terms for accessing and using ' ~ site_name ~ ' content and services.'
+    } %}
+    {% set description = descriptions.get(request.endpoint, site_description) %}
+    {% if request.endpoint == 'main.category' and category is defined %}
+        {% set description = 'Latest ' ~ category.name ~ ' news and updates from ' ~ site_name ~ '. ' ~ (category.description or '') %}
+    {% elif request.endpoint == 'main.author' and author is defined %}
+        {% set description = 'Stories by ' ~ author.name ~ ' for ' ~ site_name ~ '. ' ~ (author.bio or '') %}
+    {% endif %}
+    <meta name="description" content="{{ description|striptags|truncate(160) }}">
+    <meta property="og:site_name" content="{{ site_name }}">
+    <meta property="og:title" content="{{ page_title }}">
+    <meta property="og:description" content="{{ description|striptags|truncate(200) }}">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="{{ site_url }}{{ request.path }}">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="{{ site_name }}">
-    <meta name="twitter:description" content="{{ site_description }}">
+    <meta property="og:url" content="{{ canonical }}">
+    <meta property="og:image" content="{{ site_url }}/static/images/logo.jpg">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="{{ page_title }}">
+    <meta name="twitter:description" content="{{ description|striptags|truncate(200) }}">
+    <meta name="twitter:image" content="{{ site_url }}/static/images/logo.jpg">
+    {% if request.endpoint == 'main.index' %}
+    <script type="application/ld+json">{{ {
+      '@context': 'https://schema.org', '@graph': [
+        {'@type':'NewsMediaOrganization','@id':site_url ~ '/#publisher','name':site_name,'url':site_url ~ '/','logo':site_url ~ '/static/images/logo.jpg'},
+        {'@type':'WebSite','name':site_name,'url':site_url ~ '/','publisher':{'@id':site_url ~ '/#publisher'}}
+      ]}|tojson }}</script>
+    {% endif %}
     {% endblock %}
-    
-    <title>{% block title %}{{ site_name }}{% endblock %} | {{ site_name }}</title>
-    
-    <!-- Canonical URL -->
-    <link rel="canonical" href="{{ site_url }}{{ request.path }}">
     
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Merriweather:wght@400;700;900&display=swap" rel="stylesheet">
     
-<!-- Favicon -->
 <!-- Favicon -->
 <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='images/favicon.png') }}">
 <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='images/logo.jpg') }}">
@@ -36,22 +69,26 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/audio-studio.css') }}">
     
     {% block extra_head %}{% endblock %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/refinement.css') }}">
 </head>
-<body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col">
+<body class="area-{{ request.blueprint or 'error' }} bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col">
     
     
     
-    <!-- Header -->
+    <a href="#main-content" class="skip-link">Skip to content</a>
     {% include 'partials/header.html' %}
-    <!-- Breaking News Bar -->
+    {% if request.blueprint == 'admin' and not error_page %}
+    {% include 'partials/staff_nav.html' %}
+    {% elif not error_page and request.blueprint == 'main' %}
     {% include 'partials/breaking_banner.html' %}
-    {% if request.blueprint == 'main' and not no_welcome %}
+    {% if not no_welcome %}
     {% include 'partials/welcome_marquee.html' %}
+    {% endif %}
     {% endif %}
     <!-- Flash Messages -->
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
-        <div class="fixed top-20 right-4 z-50 space-y-2" id="flash-messages">
+        <div class="fixed top-20 right-4 z-50 space-y-2" id="flash-messages" role="status">
             {% for category, message in messages %}
             <div class="flash-message px-5 py-3 rounded-lg shadow-lg text-white text-sm font-medium flex items-center gap-2 animate-slide-in
                 {% if category == 'error' %}bg-red-500
@@ -64,14 +101,14 @@
                 <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 {% endif %}
                 <span>{{ message }}</span>
-                <button onclick="this.parentElement.remove()" class="ml-auto text-white/70 hover:text-white">&times;</button>
+                <button aria-label="Dismiss message" onclick="this.parentElement.remove()" class="ml-auto text-white/70 hover:text-white">&times;</button>
             </div>
             {% endfor %}
         </div>
         {% endif %}
     {% endwith %}
     <!-- Advertisement Rotation -->
-{% set header_ads = get_active_ads('header') %}
+{% set header_ads = get_active_ads('header') if not error_page and request.blueprint == 'main' else [] %}
 {% if header_ads %}
 <div class="ad-wrapper" id="ad-header">
     <div class="ad-slides-container">
@@ -97,7 +134,7 @@
 </div>
 {% endif %}
     <!-- Main Content -->
-    <main class="flex-1">
+    <main id="main-content" tabindex="-1" class="flex-1">
         {% block content %}{% endblock %}
     </main>
     
@@ -105,35 +142,13 @@
     {% include 'partials/footer.html' %}
     
     <!-- Scripts -->
-    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js', v=2) }}"></script>
     {% if enable_audio_briefing %}
     <script src="{{ url_for('static', filename='js/player.js') }}" defer></script>
     {% endif %}
     {% block extra_scripts %}{% endblock %}
     
-    <!-- Auto-dismiss flash messages -->
-    <script>
-        setTimeout(() => {
-            document.querySelectorAll('.flash-message').forEach(el => {
-                el.style.opacity = '0';
-                el.style.transform = 'translateX(100%)';
-                el.style.transition = 'all 0.3s ease';
-                setTimeout(() => el.remove(), 300);
-            });
-        }, 5000);
-    </script>
-        <!-- Auto-dismiss flash messages -->
-    <script>
-        setTimeout(() => {
-            document.querySelectorAll('.flash-message').forEach(el => {
-                el.style.opacity = '0';
-                el.style.transform = 'translateX(100%)';
-                el.style.transition = 'all 0.3s ease';
-                setTimeout(() => el.remove(), 300);
-            });
-        }, 5000);
-    </script>
-
+    {% if not error_page and request.blueprint == 'main' %}
     <!-- Ad Rotation Script -->
     <script>
     (function() {
@@ -165,7 +180,7 @@
             }
             
             function nextSlide() {
-                if (isPaused) return;
+                if (isPaused || document.hidden || wrapper.matches(':focus-within') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
                 goToSlide((currentIndex + 1) % total);
             }
             
@@ -205,5 +220,6 @@
     <!-- Adsterra Social Bar: site-wide floating bar ad (publisher code from Adsterra dashboard). -->
     <script data-cfasync="false" src="https://bauval.org/14/fbcdd1f90901517e858839aedefe32b5"></script>
 
+    {% endif %}
 </body>
 </html>

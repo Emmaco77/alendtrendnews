@@ -253,16 +253,20 @@ def category(slug):
     category = Category.query.filter_by(slug=slug).first_or_404()
     
     page = request.args.get('page', 1, type=int)
+    if page < 1:
+        abort(404)
     per_page = 10
     
     articles_query = (
         Article.query
         .filter(Article.status == 'published')
         .filter(Article.category_id == category.id)
-        .order_by(Article.published_at.desc())
+        .order_by(Article.published_at.desc(), Article.id.desc())
     )
     
     total = articles_query.count()
+    if page > 1 and (page - 1) * per_page >= total:
+        abort(404)
     articles = articles_query.limit(per_page).offset((page - 1) * per_page).all()
     
     # Lead story = most recent
@@ -291,7 +295,7 @@ def category(slug):
 def robots():
     """Robots.txt file."""
     from flask import make_response
-    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com')
+    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com').rstrip('/')
     robots_txt = f"""User-agent: *
 Allow: /
 Disallow: /admin/
@@ -317,7 +321,7 @@ def sitemap():
     """Generate XML sitemap."""
     from flask import make_response
     from app.models.article import Article
-    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com')
+    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com').rstrip('/')
     
     pages = []
     
@@ -337,9 +341,17 @@ def sitemap():
             'priority': '0.7'
         })
     
-    # Articles
-    articles = Article.query.filter_by(status='published').all()
+    from app.models.podcast import PodcastEpisode
+    for path in ('audio', 'about-us', 'advertise', 'contact', 'editorial-policy',
+                 'corrections', 'privacy-policy', 'terms-of-service'):
+        pages.append({'loc': f'{site_url}/{path}', 'changefreq': 'weekly', 'priority': '0.6'})
+    for (slug,) in PodcastEpisode.query.with_entities(PodcastEpisode.slug).filter_by(status='published'):
+        pages.append({'loc': f'{site_url}/podcast/{slug}', 'changefreq': 'weekly', 'priority': '0.7'})
+
+    articles = Article.query.with_entities(Article.slug, Article.updated_at, Article.author_id).filter_by(status='published')
+    authors = set()
     for article in articles:
+        authors.add(article.author_id)
         lastmod = ''
         if article.updated_at:
             lastmod = article.updated_at.strftime('%Y-%m-%d')
@@ -350,6 +362,8 @@ def sitemap():
             'lastmod': lastmod
         })
     
+    for author_id in sorted(authors - {None}):
+        pages.append({'loc': f'{site_url}/author/{author_id}', 'changefreq': 'weekly', 'priority': '0.5'})
     sitemap_xml = render_template('sitemap.xml', pages=pages)
     response = make_response(sitemap_xml)
     response.headers['Content-Type'] = 'application/xml'
@@ -430,16 +444,20 @@ def author(user_id):
     from app.models.user import User
     author = User.query.get_or_404(user_id)
     page = request.args.get('page', 1, type=int)
+    if page < 1:
+        abort(404)
     per_page = current_app.config['ITEMS_PER_PAGE']
 
     query = (
         Article.query
         .filter(Article.status == 'published')
         .filter(Article.author_id == author.id)
-        .order_by(Article.published_at.desc())
+        .order_by(Article.published_at.desc(), Article.id.desc())
     )
     total = query.count()
     if total == 0:
+        abort(404)
+    if page > 1 and (page - 1) * per_page >= total:
         abort(404)
     articles = query.limit(per_page).offset((page - 1) * per_page).all()
     return render_template(
@@ -463,7 +481,7 @@ def news_sitemap():
         .limit(1000)
         .all()
     )
-    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com')
+    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com').rstrip('/')
     xml = render_template('news_sitemap.xml', articles=articles, site_url=site_url)
     response = make_response(xml)
     response.headers['Content-Type'] = 'application/xml'
@@ -474,7 +492,7 @@ def news_sitemap():
 def llms_txt():
     """Plain-text site guide for AI crawlers (no ranking guarantee)."""
     from flask import make_response
-    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com')
+    site_url = current_app.config.get('SITE_URL', 'https://alendtrendnews.com').rstrip('/')
     site_name = current_app.config.get('SITE_NAME', 'AlendtrendNews')
     description = (
         current_app.config.get('SITE_DESCRIPTION')

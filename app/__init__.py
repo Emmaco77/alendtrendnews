@@ -165,15 +165,15 @@ def register_error_handlers(app):
     
     @app.errorhandler(404)
     def not_found(e):
-        return render_template('errors/404.html'), 404
+        return render_template('errors/404.html', error_page=True), 404
     
     @app.errorhandler(500)
     def server_error(e):
-        return render_template('errors/500.html'), 500
+        return render_template('errors/500.html', error_page=True), 500
     
     @app.errorhandler(403)
     def forbidden(e):
-        return render_template('errors/403.html'), 403
+        return render_template('errors/403.html', error_page=True), 403
 
 def register_commands(app):
     """Custom Flask CLI commands."""
