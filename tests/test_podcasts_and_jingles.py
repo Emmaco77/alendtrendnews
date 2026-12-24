@@ -119,21 +119,60 @@ def test_alendtrend_podcasts_and_jingles_end_to_end(app):
     ep2 = r_ep2.get_json()['episode']
     assert 'youtube-nocookie.com/embed/dQw4w9WgXcQ' in ep2['embed_url']
 
-    # Public pages render cleanly with zero PSG branding
+    r_ep3 = client.post('/admin/podcasts/episodes/save', json={
+        'title': 'Alendtrend Studio Video Desk',
+        'media_type': 'video',
+        'media_url': 'https://cdn.example.com/atn-studio.mp4',
+        'status': 'published',
+    })
+    assert r_ep3.status_code == 200
+    ep3 = r_ep3.get_json()['episode']
+
+    # Public pages render cleanly with custom Studio UI & zero PSG branding
     r_audio = client.get('/audio')
     assert r_audio.status_code == 200
     a_html = r_audio.get_data(as_text=True)
     assert 'Alendtrend Tech Founders Unplugged' in a_html
     assert 'Lagos Startup Summit Video Recap' in a_html
+    assert 'Alendtrend Studio Video Desk' in a_html
+    assert 'data-orig-audio-btn' in a_html
+    assert 'orig-pod-watchbtn' in a_html
+    assert 'player.js' in a_html
+    assert '<audio controls' not in a_html
+    assert '<video controls' not in a_html
     assert 'PSG Global Media' not in a_html
+
+    r_det_aud = client.get(f"/podcast/{ep1['slug']}")
+    assert r_det_aud.status_code == 200
+    det_aud_html = r_det_aud.get_data(as_text=True)
+    assert 'data-direct-audio' in det_aud_html
+    assert 'voice-waveform' in det_aud_html
+    assert 'player.js' in det_aud_html
+    assert '<audio controls' not in det_aud_html
+    assert 'PSG Global Media' not in det_aud_html
 
     r_det = client.get(f"/podcast/{ep2['slug']}")
     assert r_det.status_code == 200
-    assert 'youtube-nocookie.com/embed/dQw4w9WgXcQ' in r_det.get_data(as_text=True)
+    det_yt_html = r_det.get_data(as_text=True)
+    assert 'youtube-nocookie.com/embed/dQw4w9WgXcQ' in det_yt_html
+    assert 'data-studio-video' in det_yt_html
+    assert 'player.js' in det_yt_html
+    assert '<video controls' not in det_yt_html
+
+    r_det_mp4 = client.get(f"/podcast/{ep3['slug']}")
+    assert r_det_mp4.status_code == 200
+    det_mp4_html = r_det_mp4.get_data(as_text=True)
+    assert 'data-studio-video' in det_mp4_html
+    assert 'studio-vid-controls' in det_mp4_html
+    assert 'player.js' in det_mp4_html
+    assert '<video controls' not in det_mp4_html
 
     r_art = client.get('/article/nigeria-tech-ecosystem-record-funding')
     assert r_art.status_code == 200
-    assert 'Alendtrend Tech Founders Unplugged' in r_art.get_data(as_text=True)
+    art_html = r_art.get_data(as_text=True)
+    assert 'Alendtrend Tech Founders Unplugged' in art_html
+    assert 'data-direct-audio' in art_html
+    assert '<audio controls' not in art_html
 
     # AI Jingle generation + mid-roll blending
     async def _fake_synth(*args, **kwargs):

@@ -1,0 +1,108 @@
+{# Reusable Broadcast Studio Video Theater for self-uploaded video podcasts and YouTube/Vimeo embeds on AlendtrendNews.
+   Matches the exact dark Navy/Royal Blue studio chrome with custom timeline, -15s/+15s, speed, mute, PiP, and fullscreen.
+   Expected context: ep (PodcastEpisode). Optional: pod_compact (bool, true inside article.html). #}
+{%- set _compact = pod_compact is defined and pod_compact -%}
+{%- set _embed = ep.effective_embed_url -%}
+<div class="studio-vid{% if _compact %} studio-vid--compact{% endif %}{% if _embed %} studio-vid--embed{% endif %}"
+     role="region"
+     aria-label="Video Podcast: {{ ep.title }}"
+     data-studio-video="1"
+     data-episode-id="{{ ep.id }}"
+     data-title="{{ ep.title }}"
+     {% if _embed %}data-embed-url="{{ _embed }}"{% endif %}>
+
+    {% if _compact %}
+    <div class="studio-vid-header">
+        <div class="studio-vid-header-left">
+            <span class="voice-orig-badge voice-orig-badge--vid">Video Podcast</span>
+            <a class="studio-vid-title" href="{{ url_for('main.podcast_detail', slug=ep.slug) }}">{{ ep.title }}</a>
+        </div>
+        <a class="voice-orig-link" href="{{ url_for('main.podcast_detail', slug=ep.slug) }}">Full episode &rarr;</a>
+    </div>
+    {% endif %}
+
+    <div class="studio-vid-stage">
+        {% if _embed %}
+            {% if ep.cover_image %}
+            <div class="studio-vid-facade" data-vid-facade>
+                <img src="{{ ep.cover_image }}" alt="{{ ep.title }}" loading="lazy">
+                <span class="studio-vid-badge">VIDEO PODCAST</span>
+                {% if ep.duration_label %}<span class="studio-vid-dur-pill">{{ ep.duration_label }}</span>{% endif %}
+                <button type="button" class="studio-vid-bigplay" data-vid-embed-play aria-label="Play {{ ep.title }}">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
+                </button>
+            </div>
+            {% else %}
+            <iframe src="{{ _embed }}" title="{{ ep.title }}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture"></iframe>
+            {% endif %}
+        {% else %}
+        <video class="studio-vid-el"
+               playsinline
+               preload="metadata"
+               {% if ep.cover_image %}poster="{{ ep.cover_image }}"{% endif %}>
+            <source src="{{ ep.media_url }}">
+            Your browser does not support video playback.
+        </video>
+
+        <div class="studio-vid-overlay" data-vid-overlay>
+            <span class="studio-vid-badge">VIDEO PODCAST</span>
+            {% if ep.duration_label %}<span class="studio-vid-dur-pill">{{ ep.duration_label }}</span>{% endif %}
+            <button type="button" class="studio-vid-bigplay" data-vid-toggle aria-label="Play {{ ep.title }}">
+                <svg class="sv-ico-play" width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
+                <span class="studio-vid-spinner" aria-hidden="true"></span>
+            </button>
+        </div>
+
+        <div class="studio-vid-controls" data-vid-controls>
+            <div class="studio-vid-scrub" title="Click or drag to seek">
+                <div class="studio-vid-track">
+                    <span class="studio-vid-buf"></span>
+                    <span class="studio-vid-fill"></span>
+                </div>
+                <span class="studio-vid-knob"></span>
+                <span class="studio-vid-tip" hidden>0:00</span>
+                <input type="range" min="0" max="1000" value="0" step="1" aria-label="Video progress">
+            </div>
+
+            <div class="studio-vid-bar">
+                <div class="studio-vid-bar-left">
+                    <button type="button" class="sv-btn sv-play-btn" data-vid-toggle aria-label="Play video">
+                        <svg class="sv-ico-play" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
+                        <svg class="sv-ico-pause" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4.5" height="16" rx="1"/><rect x="13.5" y="4" width="4.5" height="16" rx="1"/></svg>
+                    </button>
+                    <button type="button" class="sv-btn sv-skip-btn" data-vid-seek="-15" aria-label="Back 15 seconds" title="Back 15s">
+                        <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+                            <path d="M8 8A12 12 0 1 1 5 13 M8 2v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <text x="16" y="21" text-anchor="middle" fill="currentColor" font-family="Arial,sans-serif" font-size="11.5" font-weight="700">15</text>
+                        </svg>
+                    </button>
+                    <button type="button" class="sv-btn sv-skip-btn" data-vid-seek="15" aria-label="Forward 15 seconds" title="Forward 15s">
+                        <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+                            <path transform="translate(32 0) scale(-1 1)" d="M8 8A12 12 0 1 1 5 13 M8 2v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <text x="16" y="21" text-anchor="middle" fill="currentColor" font-family="Arial,sans-serif" font-size="11.5" font-weight="700">15</text>
+                        </svg>
+                    </button>
+                    <span class="studio-vid-time" aria-live="off">
+                        <span data-vid-cur>0:00</span><span> / </span><span data-vid-dur>{{ ep.duration_label or '0:00' }}</span>
+                    </span>
+                </div>
+
+                <div class="studio-vid-bar-right">
+                    <button type="button" class="sv-btn sv-mute-btn" data-vid-mute aria-label="Mute video" title="Mute">
+                        <svg class="sv-ico-vol" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                        <svg class="sv-ico-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                    </button>
+                    <button type="button" class="sv-speed-btn" data-vid-speed aria-label="Playback speed 1×" title="Playback speed">1×</button>
+                    <button type="button" class="sv-btn sv-pip-btn" data-vid-pip aria-label="Picture in picture" title="Picture in picture" hidden>
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><rect x="12" y="10" width="8" height="5" rx="1" fill="currentColor"/></svg>
+                    </button>
+                    <button type="button" class="sv-btn sv-fs-btn" data-vid-fs aria-label="Fullscreen" title="Fullscreen">
+                        <svg class="sv-ico-fs-enter" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                        <svg class="sv-ico-fs-exit" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>

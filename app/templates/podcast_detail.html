@@ -33,35 +33,47 @@
 
 {% block extra_head %}
 <style>
-.pod-stage{background:#0f172a;color:#fff;padding:32px 0 40px;border-bottom:1px solid #1e293b;}
+.pod-stage{background:linear-gradient(135deg,#0b1222 0%,#0f172a 65%,#172554 100%);color:#fff;padding:clamp(24px,4vw,42px) 0 clamp(28px,5vw,48px);border-bottom:1px solid #273756;}
 .pod-stage-inner{max-width:1020px;margin:0 auto;padding:0 20px;}
-.pod-crumb{display:inline-flex;align-items:center;gap:8px;color:#cbd5e1;font-size:13px;font-weight:700;text-decoration:none;margin-bottom:18px;}
-.pod-crumb:hover{color:#fff;}
+.pod-crumb{display:inline-flex;align-items:center;gap:8px;color:#cbd5e1;font:700 13px/1 var(--font-sans);text-decoration:none;margin-bottom:18px;}
+.pod-crumb:hover{color:#fff;text-decoration:underline;text-underline-offset:3px;}
 .pod-kicker-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
-.pod-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:#2563eb;color:#fff;}
+.pod-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;font:800 10.5px/1 var(--font-sans);letter-spacing:.08em;text-transform:uppercase;background:#2563eb;color:#fff;}
 .pod-badge--vid{background:#dc2626;color:#fff;}
-.pod-stage h1{font-size:clamp(24px,3.6vw,38px);line-height:1.18;font-weight:800;margin:0 0 12px;color:#fff;letter-spacing:-.02em;}
-.pod-stage-meta{font-size:13.5px;color:#cbd5e1;display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:22px;}
-.pod-video-frame{position:relative;width:100%;aspect-ratio:16/9;background:#000;overflow:hidden;border:1px solid #1e293b;}
-.pod-video-frame video,.pod-video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;}
-.pod-audio-deck{display:grid;grid-template-columns:160px minmax(0,1fr);gap:22px;align-items:center;background:#1e293b;border:1px solid #334155;padding:20px;}
-@media (max-width:640px){.pod-audio-deck{grid-template-columns:1fr;}}
-.pod-audio-art{width:160px;height:160px;background:#0f172a;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:26px;letter-spacing:.1em;overflow:hidden;}
-.pod-audio-art img{width:100%;height:100%;object-fit:cover;}
-.pod-audio-native{width:100%;margin-top:12px;}
+.pod-show-kicker{font:700 12px/1 var(--font-sans);color:#bfdbfe;text-transform:uppercase;letter-spacing:.07em;}
+.pod-stage h1{font:700 clamp(26px,4vw,42px)/1.12 var(--font-serif);margin:0 0 12px;color:#fff;letter-spacing:-.02em;}
+.pod-stage-meta{font:500 13.5px/1.4 var(--font-sans);color:#cbd5e1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:24px;}
+.pod-share-btn{margin-left:auto;background:transparent;border:1px solid #475569;color:#fff;padding:7px 14px;font:700 12px/1 var(--font-sans);cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease;}
+.pod-share-btn:hover{background:#fff;color:#0f172a;border-color:#fff;}
+.pod-audio-showcase{display:grid;grid-template-columns:188px minmax(0,1fr);gap:22px;align-items:stretch;}
+.pod-audio-showcase .voice--original{margin:0;height:100%;justify-content:center;background:#1b2a47;}
+.pod-audio-art{width:188px;min-height:188px;background:#16223a;border:1px solid #273756;border-radius:6px;display:flex;align-items:center;justify-content:center;gap:4px;overflow:hidden;}
+.pod-audio-art img{width:100%;height:100%;object-fit:cover;display:block;}
+.pod-audio-art-tiles{display:inline-flex;gap:4px;}
+.pod-audio-art-tiles span{display:grid;place-items:center;width:30px;height:30px;background:#2563eb;color:#fff;font:800 16px/1 var(--font-sans);}
+@media (max-width:720px){
+    .pod-audio-showcase{grid-template-columns:1fr;gap:14px;}
+    .pod-audio-art{width:100%;aspect-ratio:16/9;min-height:0;}
+}
 .pod-body{max-width:1020px;margin:0 auto;padding:34px 20px 60px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:36px;align-items:start;}
 @media (max-width:860px){.pod-body{grid-template-columns:1fr;}}
-.pod-notes h2{font-size:18px;font-weight:800;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #0f172a;}
-.pod-notes p{font-size:15.5px;line-height:1.72;color:var(--text-primary,#1f2937);white-space:pre-line;}
-.pod-linked-story{margin-top:22px;padding:16px;border:1px solid #e2e8f0;border-left:4px solid #2563eb;background:#f8fafc;}
-.pod-linked-story a{font-weight:800;font-size:15px;color:#0f172a;text-decoration:none;display:block;margin-top:4px;}
-.pod-linked-story a:hover{text-decoration:underline;}
-.pod-more-list{display:flex;flex-direction:column;gap:12px;}
-.pod-more-card{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;text-decoration:none;color:inherit;padding-bottom:12px;border-bottom:1px solid #e2e8f0;}
-.pod-more-thumb{width:88px;height:56px;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;overflow:hidden;}
-.pod-more-thumb img{width:100%;height:100%;object-fit:cover;}
-.pod-more-title{font-size:14px;font-weight:700;line-height:1.3;margin:0 0 4px;}
-.pod-more-meta{font-size:11.5px;color:#64748b;}
+.pod-notes h2,.pod-more-head{font:700 20px/1.2 var(--font-serif);color:#0f172a;margin:0 0 14px;padding-bottom:10px;border-bottom:2px solid #0f172a;}
+.pod-more-head{font-size:18px;}
+.pod-notes p{font:400 16px/1.72 var(--font-sans);color:#334155;white-space:pre-line;margin:0 0 12px;}
+.pod-notes .pod-lead{font-weight:600;color:#0f172a;}
+.pod-linked-story{margin-top:24px;padding:16px 18px;border:1px solid #e2e8f0;border-left:4px solid #2563eb;background:#f8fafc;}
+.pod-linked-kicker{font:800 11px/1.2 var(--font-sans);text-transform:uppercase;letter-spacing:.07em;color:#2563eb;}
+.pod-linked-story a{font:700 16px/1.3 var(--font-serif);color:#0f172a;text-decoration:none;display:block;margin-top:5px;}
+.pod-linked-story a:hover{color:#2563eb;text-decoration:underline;text-underline-offset:3px;}
+.pod-more-list{display:flex;flex-direction:column;gap:14px;}
+.pod-more-card{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;text-decoration:none;color:inherit;padding-bottom:14px;border-bottom:1px solid #e2e8f0;}
+.pod-more-card:hover .pod-more-title{color:#2563eb;text-decoration:underline;text-underline-offset:3px;}
+.pod-more-thumb{width:96px;aspect-ratio:16/9;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;font:800 11px/1 var(--font-sans);overflow:hidden;position:relative;}
+.pod-more-thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.pod-more-type{position:absolute;top:4px;left:4px;padding:2px 5px;background:#2563eb;color:#fff;font:800 9px/1 var(--font-sans);text-transform:uppercase;letter-spacing:.05em;}
+.pod-more-type--vid{background:#dc2626;}
+.pod-more-title{font:700 14.5px/1.3 var(--font-serif);color:#0f172a;margin:0 0 4px;}
+.pod-more-meta{font:600 11.5px/1.2 var(--font-sans);color:#64748b;}
 </style>
 {% endblock %}
 
@@ -74,9 +86,9 @@
             <span class="pod-badge {{ 'pod-badge--vid' if episode.media_type == 'video' else '' }}">
                 {{ 'Video Podcast' if episode.media_type == 'video' else 'Studio Audio Podcast' }}
             </span>
-            {% if episode.show_name %}<span style="font-size:12.5px;font-weight:700;color:#e2e8f0;text-transform:uppercase;letter-spacing:.05em;">{{ episode.show_name }}</span>{% endif %}
+            {% if episode.show_name %}<span class="pod-show-kicker">{{ episode.show_name }}</span>{% endif %}
             {% if episode.season_number or episode.episode_number %}
-            <span style="font-size:12px;color:#94a3b8;">
+            <span style="font-size:12px;color:#94a3b8;font-weight:700;">
                 {% if episode.season_number %}S{{ episode.season_number }}{% endif %}{% if episode.episode_number %} E{{ episode.episode_number }}{% endif %}
             </span>
             {% endif %}
@@ -89,35 +101,23 @@
             {% if episode.category %}<span>&middot; {{ episode.category.name }}</span>{% endif %}
             {% if episode.duration_label %}<span>&middot; {{ episode.duration_label }}</span>{% endif %}
             {% if episode.published_at %}<span>&middot; {{ episode.published_at.strftime('%d %B %Y') }}</span>{% endif %}
-            <button type="button" onclick="sharePodcast()" style="margin-left:auto;background:transparent;border:1px solid #475569;color:#fff;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;">Share Episode</button>
+            <button type="button" class="pod-share-btn" id="pod-share-btn" onclick="sharePodcast(this)">Share Episode</button>
         </div>
 
+        {% set ep = episode %}
+        {% set pod_compact = false %}
         {% if episode.media_type == 'video' %}
-        <div class="pod-video-frame">
-            {% if episode.effective_embed_url %}
-            <iframe src="{{ episode.effective_embed_url }}" title="{{ episode.title }}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture"></iframe>
-            {% else %}
-            <video id="pod-player-el" controls playsinline preload="metadata" {% if episode.cover_image %}poster="{{ episode.cover_image }}"{% endif %}>
-                <source src="{{ episode.media_url }}">
-                Your browser does not support video playback.
-            </video>
-            {% endif %}
-        </div>
+            {% include 'partials/original_video_player.html' %}
         {% else %}
-        <div class="pod-audio-deck">
+        <div class="pod-audio-showcase">
             <div class="pod-audio-art">
                 {% if episode.cover_image %}
                 <img src="{{ episode.cover_image }}" alt="{{ episode.title }}">
                 {% else %}
-                <span>ATN</span>
+                <span class="pod-audio-art-tiles" aria-hidden="true"><span>A</span><span>T</span><span>N</span></span>
                 {% endif %}
             </div>
-            <div>
-                <div style="font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#93c5fd;font-weight:700;">Original Studio Audio</div>
-                <div style="font-size:18px;font-weight:800;margin-top:4px;">{{ episode.title }}</div>
-                {% if episode.subtitle %}<div style="font-size:13.5px;color:#cbd5e1;margin-top:4px;">{{ episode.subtitle }}</div>{% endif %}
-                <audio id="pod-player-el" controls preload="metadata" src="{{ episode.media_url }}" class="pod-audio-native"></audio>
-            </div>
+            {% include 'partials/original_audio_player.html' %}
         </div>
         {% endif %}
     </div>
@@ -126,54 +126,49 @@
 <div class="pod-body">
     <div class="pod-notes">
         <h2>About this episode</h2>
-        {% if episode.subtitle %}<p style="font-weight:600;margin-bottom:12px;">{{ episode.subtitle }}</p>{% endif %}
+        {% if episode.subtitle %}<p class="pod-lead">{{ episode.subtitle }}</p>{% endif %}
         <p>{{ episode.description or 'Original newsroom broadcast from ' ~ site_name ~ '.' }}</p>
 
         {% if episode.article %}
         <div class="pod-linked-story">
-            <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#64748b;">Related News Report</span>
+            <span class="pod-linked-kicker">Related News Report</span>
             <a href="{{ url_for('main.article', slug=episode.article.slug) }}">{{ episode.article.title }} &rarr;</a>
         </div>
         {% endif %}
     </div>
 
     <aside>
-        <h2 style="font-size:16px;font-weight:800;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid #0f172a;">More Original Podcasts</h2>
+        <h2 class="pod-more-head">More Original Podcasts</h2>
         <div class="pod-more-list">
             {% for item in more_episodes %}
             <a href="{{ url_for('main.podcast_detail', slug=item.slug) }}" class="pod-more-card">
                 <div class="pod-more-thumb">
-                    {% if item.cover_image %}<img src="{{ item.cover_image }}" alt="" loading="lazy">{% else %}<span>{{ item.media_type|upper }}</span>{% endif %}
+                    {% if item.cover_image %}<img src="{{ item.cover_image }}" alt="" loading="lazy">{% else %}<span>ATN</span>{% endif %}
+                    <span class="pod-more-type{{ ' pod-more-type--vid' if item.media_type == 'video' else '' }}">{{ 'Video' if item.media_type == 'video' else 'Audio' }}</span>
                 </div>
                 <div>
                     <div class="pod-more-title">{{ item.title }}</div>
-                    <div class="pod-more-meta">{{ item.media_type|upper }}{% if item.duration_label %} &middot; {{ item.duration_label }}{% endif %}</div>
+                    <div class="pod-more-meta">{{ item.show_name or 'AlendtrendNews Originals' }}{% if item.duration_label %} &middot; {{ item.duration_label }}{% endif %}</div>
                 </div>
             </a>
             {% else %}
-            <p style="font-size:13px;color:#64748b;">Explore more broadcasts on the <a href="{{ url_for('main.audio') }}">Audio Hub</a>.</p>
+            <p style="font-size:13.5px;color:#64748b;">Explore more broadcasts on the <a href="{{ url_for('main.audio') }}">Audio Hub</a>.</p>
             {% endfor %}
         </div>
     </aside>
 </div>
 
 <script>
-(function(){
-    let counted = false;
-    function pingPlay() {
-        if (counted) return;
-        counted = true;
-        fetch('/api/podcasts/{{ episode.id }}/play', { method: 'POST' }).catch(() => {});
-    }
-    const el = document.getElementById('pod-player-el');
-    if (el) el.addEventListener('play', pingPlay, { once: true });
-    else pingPlay();
-})();
-function sharePodcast() {
+function sharePodcast(btn) {
     if (navigator.share) {
         navigator.share({ title: {{ episode.title | tojson }}, url: location.href }).catch(() => {});
     } else if (navigator.clipboard) {
-        navigator.clipboard.writeText(location.href).then(() => alert('Episode link copied!'));
+        navigator.clipboard.writeText(location.href).then(() => {
+            if (!btn) return;
+            const orig = btn.textContent;
+            btn.textContent = 'Link Copied ✓';
+            setTimeout(() => { btn.textContent = orig; }, 2200);
+        }).catch(() => {});
     }
 }
 </script>

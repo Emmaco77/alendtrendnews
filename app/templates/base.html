@@ -66,7 +66,7 @@
     <!-- Styles -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/site-fixes.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/audio-studio.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/audio-studio.css', v='studio-16') }}">
     
     {% block extra_head %}{% endblock %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/refinement.css') }}">
@@ -143,8 +143,8 @@
     
     <!-- Scripts -->
     <script src="{{ url_for('static', filename='js/main.js', v=2) }}"></script>
-    {% if enable_audio_briefing %}
-    <script src="{{ url_for('static', filename='js/player.js') }}" defer></script>
+    {% if enable_audio_briefing or request.endpoint in ('main.article','main.audio','main.podcast_detail') %}
+    <script src="{{ url_for('static', filename='js/player.js', v='studio-16') }}" defer></script>
     {% endif %}
     {% block extra_scripts %}{% endblock %}
     

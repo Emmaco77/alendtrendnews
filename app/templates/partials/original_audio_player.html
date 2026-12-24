@@ -1,0 +1,93 @@
+{# Reusable Broadcast Studio Audio Player for newsroom-uploaded Original Audio Podcasts on AlendtrendNews.
+   Matches the exact .voice Navy/Royal Blue studio player design (96-bar waveform, -15s/+15s, Sleep timer, 1x speed, sticky mini-player).
+   Expected context: ep (PodcastEpisode). Optional: pod_compact (bool, true inside article.html). #}
+{%- set _compact = pod_compact is defined and pod_compact -%}
+{%- set _kicker = 'Original Podcast' if _compact else 'Studio Audio' -%}
+{%- set _show = ep.show_name or 'AlendtrendNews Originals' -%}
+<div class="voice voice--original{% if _compact %} voice--original-compact{% endif %}"
+     role="region"
+     aria-label="{{ _kicker }}: {{ ep.title }}"
+     data-direct-audio="{{ ep.media_url }}"
+     data-episode-id="{{ ep.id }}"
+     data-title="{{ ep.title }}"
+     data-show="{{ _show }}"
+     data-hosts="{{ ep.host_names or '' }}"
+     data-duration="{{ ep.duration_seconds or 0 }}"
+     data-cover="{{ ep.cover_image or '' }}"
+     data-detail-url="{{ url_for('main.podcast_detail', slug=ep.slug) }}">
+
+    <div class="voice-line">
+        <span class="voice-kicker">
+            <span class="voice-orig-badge">{{ _kicker }}</span>
+            <strong>{{ _show }}</strong>
+        </span>
+        <span class="voice-time" aria-live="off">
+            <span class="voice-elapsed" hidden>0:00</span><span class="voice-sep" hidden> / </span><span class="voice-total">{{ ep.duration_label or '–:––' }}</span>
+        </span>
+    </div>
+
+    {% if _compact %}
+    <div class="voice-orig-head">
+        <a class="voice-title" href="{{ url_for('main.podcast_detail', slug=ep.slug) }}">{{ ep.title }}</a>
+        <a class="voice-orig-link" href="{{ url_for('main.podcast_detail', slug=ep.slug) }}">Full episode &rarr;</a>
+    </div>
+    {% elif ep.subtitle %}
+    <div class="voice-orig-sub">{{ ep.subtitle }}</div>
+    {% endif %}
+
+    <div class="voice-top">
+        <button class="voice-play" type="button" aria-label="Play {{ ep.title }}">
+            <svg class="voice-ico-play" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M7 4.2L20 12 7 19.8Z"/>
+            </svg>
+            <svg class="voice-ico-pause" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="4" width="4.5" height="16" rx="1"/><rect x="13.5" y="4" width="4.5" height="16" rx="1"/>
+            </svg>
+            <span class="voice-spinner" aria-hidden="true"></span>
+        </button>
+
+        <div class="voice-info">
+            <div class="voice-waveform" title="Click or drag to seek">
+                <div class="voice-bars" aria-hidden="true"></div>
+                <span class="voice-playhead" aria-hidden="true"></span>
+                <span class="voice-scrub-tip" aria-hidden="true" hidden>0:00</span>
+                <input type="range" min="0" max="1000" value="0" step="1" aria-label="Podcast progress" aria-valuetext="0:00 of {{ ep.duration_label or '–:––' }}">
+            </div>
+        </div>
+    </div>
+
+    <div class="voice-controls">
+        <div class="voice-controls-left">
+            {% for skip in [-15, 15] %}
+            <button type="button" class="voice-ctrl-btn voice-skip" data-seek="{{ skip }}" aria-label="{{ 'Rewind' if skip < 0 else 'Skip forward' }} 15 seconds">
+                <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+                    <path {% if skip > 0 %}transform="translate(32 0) scale(-1 1)"{% endif %}
+                          d="M8 8A12 12 0 1 1 5 13 M8 2v6h6"
+                          fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    <text x="16" y="21" text-anchor="middle" fill="currentColor" font-family="Arial,sans-serif" font-size="12" font-weight="700">15</text>
+                </svg>
+            </button>
+            {% endfor %}
+        </div>
+
+        <div class="voice-controls-right">
+            <button type="button" class="voice-timer" aria-label="Set sleep timer" aria-haspopup="dialog" title="Sleep timer">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></svg>
+                <span>Sleep</span>
+            </button>
+            <dialog class="sleep-options" aria-label="Sleep timer">
+                <form method="dialog">
+                    <h3>Sleep timer</h3>
+                    <p>Pause playback automatically</p>
+                    {% for minutes in [0,15,30,60] %}
+                    <button value="{{ minutes }}" aria-pressed="{{ 'true' if minutes == 0 else 'false' }}">{{ minutes ~ ' minutes' if minutes else 'Off' }}</button>
+                    {% endfor %}
+                    <button value="cancel">Cancel</button>
+                </form>
+            </dialog>
+            <button type="button" class="voice-speed" title="Playback speed" aria-label="Playback speed 1×">1×</button>
+        </div>
+    </div>
+
+    <div class="voice-status" role="status" aria-live="polite"></div>
+</div>
