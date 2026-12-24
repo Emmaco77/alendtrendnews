@@ -925,6 +925,7 @@ def pick_midroll_jingle(placement: str = 'article', category_slug: str = '', see
                     'title': r.title,
                     'sponsor_name': r.sponsor_name or r.title,
                     'audio_url': (r.audio_url or '').strip(),
+                    'storage_key': (r.storage_key or '').strip(),
                     'placement': (r.placement or 'both').strip().lower(),
                     'category_slug': (r.category_slug or '').strip().lower(),
                     'priority': int(r.priority or 10),
@@ -980,47 +981,68 @@ def pick_midroll_jingle(placement: str = 'article', category_slug: str = '', see
     return top_tier[idx]
 
 
-def fetch_jingle_pcm_cached(jingle: dict[str, Any] | None, upload_folder: str | None = None) -> bytes:
-    """Download & decode a sponsor jingle to 24kHz studio stereo PCM (cached in RAM for 15 minutes)."""
-    if not jingle or not jingle.get('audio_url'):
+def fetch_jingle_pcm_cached(
+    jingle: dict[str, Any] | None,
+    upload_folder: str | None = None,
+    raw_bytes_override: bytes | None = None,
+) -> bytes:
+    """Download/read & decode a sponsor jingle to 24kHz studio stereo PCM (cached in RAM for 15 minutes)."""
+    if not jingle or (not jingle.get('audio_url') and not raw_bytes_override):
         return b''
     from app.utils.ttl_cache import ttl_get, ttl_set
 
-    sig = jingle.get('sig') or jingle['audio_url']
-    ckey = f'jingle_pcm_v2:{sig}'
+    sig = jingle.get('sig') or jingle.get('audio_url') or 'override'
+    ckey = f'jingle_pcm_v3:{sig}'
     cached = ttl_get(ckey)
-    if cached is not None:
+    if cached:
         return cached
 
-    url = jingle['audio_url'].strip()
-    raw = b''
-    try:
-        if url.startswith('/uploads/'):
-            rel = url[len('/uploads/'):].lstrip('/')
-            base_dir = upload_folder
-            if not base_dir:
-                try:
-                    from flask import current_app
-                    base_dir = current_app.config.get('UPLOAD_FOLDER', 'uploads')
-                except Exception:
-                    base_dir = 'uploads'
-            local_path = os.path.join(base_dir, rel)
-            if os.path.isfile(local_path):
-                with open(local_path, 'rb') as fh:
-                    raw = fh.read()
-        elif url.startswith(('http://', 'https://')):
-            req = urllib.request.Request(url, headers={'User-Agent': 'BroadcastAudioStudio/2.0'})
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                raw = resp.read(12 * 1024 * 1024)
-    except Exception:
-        raw = b''
+    url = (jingle.get('audio_url') or '').strip()
+    raw = raw_bytes_override or b''
+
+    if not raw:
+        try:
+            if url.startswith('/uploads/'):
+                rel = url[len('/uploads/'):].lstrip('/')
+                base_dir = upload_folder
+                if not base_dir:
+                    try:
+                        from flask import current_app
+                        base_dir = current_app.config.get('UPLOAD_FOLDER', 'uploads')
+                    except Exception:
+                        base_dir = 'uploads'
+                local_path = os.path.join(base_dir, rel)
+                if os.path.isfile(local_path):
+                    with open(local_path, 'rb') as fh:
+                        raw = fh.read()
+            elif url.startswith(('http://', 'https://')):
+                hdrs = {
+                    'User-Agent': (
+                        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                        'AppleWebKit/537.36 (KHTML, like Gecko) '
+                        'Chrome/131.0.0.0 Safari/537.36'
+                    ),
+                    'Accept': 'audio/mpeg,audio/*;q=0.9,*/*;q=0.8',
+                }
+                for _attempt in range(2):
+                    try:
+                        req = urllib.request.Request(url, headers=hdrs)
+                        with urllib.request.urlopen(req, timeout=12) as resp:
+                            raw = resp.read(12 * 1024 * 1024)
+                        if raw and len(raw) > 256:
+                            break
+                    except Exception:
+                        raw = b''
+        except Exception:
+            raw = b''
 
     pcm, _ = (
         decode_audio_to_studio_pcm(raw, max_seconds=45.0, target_rms=4900.0, sample_rate=_STUDIO_SR)
         if raw
         else (b'', 0.0)
     )
-    ttl_set(ckey, pcm, 900.0 if pcm else 45.0)
+    if pcm:
+        ttl_set(ckey, pcm, 900.0)
     return pcm
 
 
@@ -1074,15 +1096,21 @@ def build_midroll_break_turns(
 
 
 def record_jingle_play(jingle_id: int | None) -> None:
-    """Safely increment AudioJingle play_count in DB."""
+    """Safely increment AudioJingle play_count without bumping updated_at or counting background prefetches."""
     if not jingle_id:
         return
     try:
+        from flask import has_request_context, request
+        if has_request_context() and request.headers.get('X-Audio-Prefetch') == '1':
+            return
+    except Exception:
+        pass
+    try:
+        from sqlalchemy import text
         from app.extensions import db
-        from app.models.podcast import AudioJingle
-        AudioJingle.query.filter_by(id=int(jingle_id)).update(
-            {AudioJingle.play_count: AudioJingle.play_count + 1},
-            synchronize_session=False,
+        db.session.execute(
+            text('UPDATE audio_jingles SET play_count = COALESCE(play_count, 0) + 1 WHERE id = :jid'),
+            {'jid': int(jingle_id)},
         )
         db.session.commit()
     except Exception:

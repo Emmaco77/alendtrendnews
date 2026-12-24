@@ -335,7 +335,7 @@ def register_podcast_routes(admin_bp):
         key = ep.storage_key
         db.session.delete(ep)
         db.session.commit()
-        if key and is_cloudinary_configured() and not key.startswith('alendtrend_podcasts/'):
+        if key and is_cloudinary_configured() and not key.startswith('/uploads/'):
             delete_from_cloudinary(key)
         return jsonify({'ok': True, 'id': episode_id})
 
@@ -474,6 +474,12 @@ def register_podcast_routes(admin_bp):
         j = db.session.get(AudioJingle, jingle_id)
         if not j:
             return jsonify({'ok': False, 'error': 'Jingle not found.'}), 404
+        key = (j.storage_key or '').strip()
+        if key and is_cloudinary_configured() and not key.startswith('/uploads/'):
+            try:
+                delete_media_from_cloudinary(key, resource_type='video')
+            except Exception:
+                pass
         db.session.delete(j)
         db.session.commit()
         ttl_invalidate('active_audio_jingles')

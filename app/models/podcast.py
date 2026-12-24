@@ -119,8 +119,16 @@ class AudioJingle(db.Model):
         return True
 
     def cache_signature(self) -> str:
-        ts = int((self.updated_at or self.created_at or datetime.now(timezone.utc)).timestamp())
-        return f'j{self.id}:{ts}'
+        import hashlib
+        raw = '|'.join([
+            str(self.id or 0),
+            (self.audio_url or '').strip(),
+            (self.sponsor_name or '').strip(),
+            (self.lead_in_cue or '').strip(),
+            (self.return_cue or '').strip(),
+        ])
+        h = hashlib.sha1(raw.encode('utf-8')).hexdigest()[:10]
+        return f'j{self.id}:{h}'
 
     def to_dict(self) -> dict:
         return {

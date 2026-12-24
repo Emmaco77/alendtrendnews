@@ -99,20 +99,21 @@
         return bar;
     }
 
-    function fetchWithTimeout(url, timeoutMs = 28000) {
+    function fetchWithTimeout(url, timeoutMs = 28000, extraHeaders = null) {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-        return fetch(url, { headers: { Accept: 'application/json' }, signal: controller?.signal })
+        const headers = Object.assign({ Accept: 'application/json' }, extraHeaders || {});
+        return fetch(url, { headers, signal: controller?.signal })
             .finally(() => { if (timer) clearTimeout(timer); });
     }
 
-    function fetchJsonAudio(key, url) {
+    function fetchJsonAudio(key, url, prefetch = false) {
         const saved = audioCache.get(key);
         if (saved && Date.now() < saved.until) return Promise.resolve(saved.data);
         audioCache.delete(key);
         if (inflight.has(key)) return inflight.get(key);
 
-        const p = fetchWithTimeout(url, 65000)
+        const p = fetchWithTimeout(url, 65000, prefetch ? { 'X-Audio-Prefetch': '1' } : null)
             .then(async res => {
                 const data = await res.json();
                 if (!res.ok || !data.ok || !data.audio_url) {
@@ -129,7 +130,7 @@
         return p;
     }
 
-    function fetchStageIntro(url, fullKey) {
+    function fetchStageIntro(url, fullKey, prefetch = false) {
         const savedFull = audioCache.get(fullKey);
         if (savedFull && Date.now() < savedFull.until) return Promise.resolve(savedFull.data);
         const savedIntro = introCache.get(fullKey);
@@ -137,7 +138,7 @@
         introCache.delete(fullKey);
         if (introInflight.has(fullKey)) return introInflight.get(fullKey);
 
-        const p = fetchWithTimeout(url, 15000)
+        const p = fetchWithTimeout(url, 15000, prefetch ? { 'X-Audio-Prefetch': '1' } : null)
             .then(async res => {
                 const data = await res.json();
                 if (!res.ok || !data.ok || !data.audio_url) {
@@ -161,28 +162,28 @@
         return p;
     }
 
-    function fetchPodcastTrack(slug, mode) {
+    function fetchPodcastTrack(slug, mode, prefetch = false) {
         const cleanMode = mode === 'brief' ? 'brief' : 'full';
         const url = `/api/audio/article/${encodeURIComponent(slug)}?mode=${encodeURIComponent(cleanMode)}`;
-        return fetchJsonAudio(`story|${slug}|${cleanMode}`, url);
+        return fetchJsonAudio(`story|${slug}|${cleanMode}`, url, prefetch);
     }
 
-    function fetchPodcastIntro(slug, mode) {
+    function fetchPodcastIntro(slug, mode, prefetch = false) {
         const cleanMode = mode === 'brief' ? 'brief' : 'full';
         const url = `/api/audio/article/${encodeURIComponent(slug)}?mode=${encodeURIComponent(cleanMode)}&stage=intro`;
-        return fetchStageIntro(url, `story|${slug}|${cleanMode}`);
+        return fetchStageIntro(url, `story|${slug}|${cleanMode}`, prefetch);
     }
 
-    function fetchRoundupShow(desk) {
+    function fetchRoundupShow(desk, prefetch = false) {
         const d = (desk || '').trim();
         const url = d ? `/api/audio/roundup?desk=${encodeURIComponent(d)}` : '/api/audio/roundup';
-        return fetchJsonAudio(`roundup|${d || 'all'}`, url);
+        return fetchJsonAudio(`roundup|${d || 'all'}`, url, prefetch);
     }
 
-    function fetchRoundupIntro(desk) {
+    function fetchRoundupIntro(desk, prefetch = false) {
         const d = (desk || '').trim();
         const url = d ? `/api/audio/roundup?desk=${encodeURIComponent(d)}&stage=intro` : '/api/audio/roundup?stage=intro';
-        return fetchStageIntro(url, `roundup|${d || 'all'}`);
+        return fetchStageIntro(url, `roundup|${d || 'all'}`, prefetch);
     }
 
     function mountVoice(root) {
@@ -231,6 +232,7 @@
         let playingRoundup = supportsRoundup;
         let measuredDuration = 0;
         let currentHosts = '';
+        let currentJingle = null;
         let introMode = false;
         let introDuration = 0;
         let pendingFull = null;
@@ -256,6 +258,17 @@
         });
         function setRecording(payload = {}) {
             measuredDuration = Number(payload.duration_seconds) || 0;
+            const jStart = Number(payload.jingle_start_seconds) || 0;
+            const jEnd = Number(payload.jingle_end_seconds) || 0;
+            if (payload.has_jingle && jEnd > jStart && jStart > 0) {
+                currentJingle = {
+                    start: jStart,
+                    end: jEnd,
+                    sponsor: String(payload.jingle_sponsor || '').trim(),
+                };
+            } else if (payload.stage !== 'intro') {
+                currentJingle = null;
+            }
             const hasWave = Array.isArray(payload.waveform) && payload.waveform.length > 0;
             barElements.forEach((bar, i) => {
                 let level = hasWave ? (payload.waveform[i] || 0) : 0;
@@ -349,6 +362,13 @@
                 const timeEl = stickyBar.querySelector('.atn-mini-time');
                 if (fill) fill.style.width = (pct * 100).toFixed(2) + '%';
                 if (timeEl) timeEl.textContent = `${fmtTime(cur)} / ${dur ? fmtTime(dur) : '–:––'}`;
+            }
+
+            if (state === 'playing' && !introMode && currentJingle && cur >= currentJingle.start && cur <= currentJingle.end) {
+                const label = currentJingle.sponsor ? `Sponsor · ${currentJingle.sponsor}` : 'Sponsor break';
+                if (statusEl.textContent !== label) statusEl.textContent = label;
+            } else if (statusEl.textContent && statusEl.textContent.startsWith('Sponsor')) {
+                statusEl.textContent = '';
             }
 
         }
@@ -480,7 +500,7 @@
                     if (hasMore) loadEpisodes();
                 } else if (preloadedIdx !== next) {
                     preloadedIdx = next;
-                    fetchPodcastTrack(tracks[next].slug, 'full').catch(() => {});
+                    fetchPodcastTrack(tracks[next].slug, 'full', true).catch(() => {});
                 }
             });
         }
@@ -596,6 +616,7 @@
             pendingSeekTarget = null;
             activeSeekTarget = null;
             handoffRunning = false;
+            currentJingle = null;
             clearSeekWatchdog();
         }
 
@@ -1255,8 +1276,8 @@
             if (prefetched) return;
             prefetched = true;
             const req = supportsRoundup
-                ? fetchRoundupShow(deskSlug)
-                : (tracks[0]?.slug ? fetchPodcastTrack(tracks[0].slug, 'full') : null);
+                ? fetchRoundupShow(deskSlug, true)
+                : (tracks[0]?.slug ? fetchPodcastTrack(tracks[0].slug, 'full', true) : null);
             if (!req) return;
             req.then(payload => {
                 if (payload?.audio_url && !payload.audio_url.startsWith('data:')) {
@@ -1271,8 +1292,8 @@
         const prewarmUncached = () => {
             if (state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0) return;
             const introReq = supportsRoundup
-                ? fetchRoundupIntro(deskSlug)
-                : (tracks[0]?.slug ? fetchPodcastIntro(tracks[0].slug, 'full') : null);
+                ? fetchRoundupIntro(deskSlug, true)
+                : (tracks[0]?.slug ? fetchPodcastIntro(tracks[0].slug, 'full', true) : null);
             if (introReq) {
                 introReq.then(payload => {
                     if (state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0) return;
@@ -1296,7 +1317,8 @@
                     const key = supportsRoundup ? 'roundup|' + (deskSlug || 'all') : 'story|' + tracks[0].slug + '|full';
                     const path = supportsRoundup ? 'roundup?cached=1&desk=' + encodeURIComponent(deskSlug) :
                         'article/' + encodeURIComponent(tracks[0].slug) + '?cached=1';
-                    fetch('/api/audio/' + path).then(response => response.json()).then(data => {
+                    fetch('/api/audio/' + path, { headers: { Accept: 'application/json', 'X-Audio-Prefetch': '1' } })
+                        .then(response => response.json()).then(data => {
                         if (!data.ok || !data.audio_url) {
                             knownUncached.add(key);
                             if (isDedicatedAudioView) {
@@ -1306,7 +1328,7 @@
                         }
                         if (prefetched || state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0) return;
                         knownUncached.delete(key);
-                        audioCache.set(key, {data, until: Date.now() + (supportsRoundup ? 120000 : 3600000)});
+                        audioCache.set(key, {data, until: Date.now() + 90000});
                         prefetchPrimary();
                     }).catch(() => {});
                 }, {rootMargin: isDedicatedAudioView ? '400px' : '120px'});
