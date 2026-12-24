@@ -429,3 +429,70 @@ def test_jingle_regression_guards_cache_signature_prefetch_and_csrf(app):
         app.config['WTF_CSRF_ENABLED'] = False
 
 
+def test_zero_oom_memory_guards_bot_block_and_streaming_mastering(app):
+    """Guard against Render 512 MiB OOM crashes: bots never synthesize, TTL cache is bounded, and mastering streams under 15 MiB peak."""
+    import tracemalloc
+    from app.models.article import Article
+    from app.utils.audio_narrator import _master_podcast_stereo_mp3
+    from app.utils.memory_guard import check_memory_headroom, get_rss_mb, reclaim_memory
+    from app.utils.ttl_cache import MAX_ENTRIES, ttl_get, ttl_invalidate, ttl_invalidate_prefix, ttl_set
+
+    # 1. Eager SQLAlchemy mappers are configured immediately at boot (no cold-boot AttributeError on Article.category)
+    assert hasattr(Article, 'category')
+
+    # 2. Bots, crawlers, and X-Audio-Prefetch headers NEVER trigger uncached audio synthesis
+    client = app.test_client()
+    with patch('app.utils.audio_narrator.synthesize_podcast_mp3', side_effect=AssertionError('Bot/prefetch must NEVER synthesize!')):
+        for hdrs in (
+            {'User-Agent': 'Mozilla/5.0 (compatible; Baiduspider-render/2.0; +http://www.baidu.com/search/spider.html)'},
+            {'User-Agent': 'Mozilla/5.0 AppleWebKit/537.36 (compatible; Amazonbot/0.1)'},
+            {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/120.0.0.0 Safari/537.36'},
+            {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'X-Audio-Prefetch': '1'},
+        ):
+            r_art = client.get('/api/audio/article/nigeria-tech-ecosystem-record-funding?mode=full', headers=hdrs)
+            assert r_art.status_code == 200
+            assert r_art.get_json() == {'ok': False, 'cached': False}
+            r_intro = client.get('/api/audio/article/nigeria-tech-ecosystem-record-funding?mode=full&stage=intro', headers=hdrs)
+            assert r_intro.status_code == 200
+            assert r_intro.get_json() == {'ok': False, 'cached': False}
+            r_rnd = client.get('/api/audio/roundup', headers=hdrs)
+            assert r_rnd.status_code == 200
+            assert r_rnd.get_json() == {'ok': False, 'cached': False}
+
+    # 3. Bounded TTL cache enforces LRU eviction, prefix eviction, and refuses oversized single blobs
+    ttl_invalidate()
+    for i in range(MAX_ENTRIES + 40):
+        ttl_set(f'k:{i}', f'val-{i}', 120.0)
+    assert ttl_get('k:0') is None  # Oldest evicted
+    assert ttl_get(f'k:{MAX_ENTRIES + 39}') == f'val-{MAX_ENTRIES + 39}'
+    ttl_set('pref:a', b'1234', 60.0)
+    ttl_set('pref:b', b'5678', 60.0)
+    ttl_invalidate_prefix('pref:')
+    assert ttl_get('pref:a') is None and ttl_get('pref:b') is None
+    huge = b'x' * (4 * 1024 * 1024)
+    ttl_set('too_big', huge, 60.0)
+    assert ttl_get('too_big') is None
+    del huge
+
+    # 4. Streaming stereo mastering stays well under 15 MiB peak traced RAM (down from ~100 MiB) and outputs 96-bar waveform
+    sample_mp3 = _make_valid_test_mp3()
+    turns = [{'speaker': 'A' if i % 2 == 0 else 'B', 'text': 'Markets rallied across Lagos today.'} for i in range(10)]
+    tracemalloc.start()
+    try:
+        res = _master_podcast_stereo_mp3([sample_mp3] * 10, turns, intro_boundary_idx=1)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert res is not None
+    mp3_bytes, dur, _ = res
+    assert len(mp3_bytes) > 10000 and dur > 10.0
+    assert isinstance(turns[0].get('_waveform'), list) and len(turns[0]['_waveform']) == 96
+    assert peak < 15 * 1024 * 1024, f'Streaming mastering peak too high: {peak / 1e6:.2f} MB'
+
+    # 5. Memory guard helpers run cleanly
+    assert get_rss_mb() >= 0.0
+    assert reclaim_memory(aggressive=False, min_interval=0.0) >= 0.0
+    assert check_memory_headroom(max_rss_mb=4096.0) is True
+
+
+

@@ -3,10 +3,14 @@ services:
     name: alendtrendnews
     env: python
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn wsgi:app --workers 1 --threads 8 --timeout 120 --keep-alive 5 --bind 0.0.0.0:$PORT
+    startCommand: gunicorn wsgi:app --workers 1 --threads 4 --timeout 120 --keep-alive 5 --max-requests 600 --max-requests-jitter 100 --bind 0.0.0.0:$PORT
     envVars:
       - key: FLASK_ENV
         value: production
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+      - key: WEB_CONCURRENCY
+        value: "1"
       - key: DATABASE_URL
         sync: false
       - key: SECRET_KEY

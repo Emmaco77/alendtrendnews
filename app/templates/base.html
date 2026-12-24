@@ -144,7 +144,7 @@
     <!-- Scripts -->
     <script src="{{ url_for('static', filename='js/main.js', v=2) }}"></script>
     {% if enable_audio_briefing or request.endpoint in ('main.article','main.audio','main.podcast_detail') %}
-    <script src="{{ url_for('static', filename='js/player.js', v='studio-16') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/player.js', v='studio-17') }}" defer></script>
     {% endif %}
     {% block extra_scripts %}{% endblock %}
     

@@ -58,9 +58,15 @@ def create_app(config_name=None):
     login_manager.login_message = 'Please log in to access this page.'
     login_manager.login_message_category = 'info'
     
-    # Import models so they're registered with SQLAlchemy
+    # Import ALL models and configure mappers eagerly so backrefs (e.g. Article.category)
+    # are always ready before the very first concurrent Gunicorn thread serves a request.
     with app.app_context():
-        from app.models import user, article, category, media, revision, setting, ai_news
+        from sqlalchemy.orm import configure_mappers
+        from app.models import (
+            activity, ad, ai_news, article, bookmark, category,
+            comment, like, media, podcast, revision, setting, user, view,
+        )
+        configure_mappers()
     
     # User loader for Flask-Login
     @login_manager.user_loader
@@ -239,7 +245,7 @@ def create_app(config_name=None):
                 else:
                     response.headers['Cache-Control'] = 'public, max-age=60, s-maxage=180, stale-while-revalidate=600'
 
-        # 2. Lightweight Gzip compression for HTML / JSON / XML / CSS / JS (>1.5KB)
+        # 2. Lightweight Gzip compression for HTML / JSON / XML / CSS / JS (1.5KB–256KB; skip /api/audio/)
         try:
             accept_enc = (req.headers.get('Accept-Encoding') or '').lower()
             ctype = (response.content_type or '').lower()
@@ -248,10 +254,11 @@ def create_app(config_name=None):
                 and not response.direct_passthrough
                 and 'Content-Encoding' not in response.headers
                 and response.status_code in (200, 201)
+                and not path.startswith('/api/audio/')
                 and any(t in ctype for t in ('text/', 'application/json', 'application/xml', 'application/javascript'))
             ):
                 raw = response.get_data()
-                if len(raw) >= 1536:
+                if 1536 <= len(raw) <= 262144:
                     compressed = gzip.compress(raw, compresslevel=5)
                     if len(compressed) < len(raw):
                         response.set_data(compressed)
@@ -260,6 +267,12 @@ def create_app(config_name=None):
                         vary = response.headers.get('Vary', '')
                         if 'Accept-Encoding' not in vary:
                             response.headers['Vary'] = f'{vary}, Accept-Encoding'.strip(', ')
+        except Exception:
+            pass
+
+        try:
+            from app.utils.memory_guard import maybe_guard_memory
+            maybe_guard_memory()
         except Exception:
             pass
 

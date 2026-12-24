@@ -232,6 +232,13 @@ def register_podcast_routes(admin_bp):
             up = _store_media_bytes(raw_bytes, folder=folder, ext=ext, resource_type=rtype)
         except Exception as exc:
             return jsonify({'ok': False, 'error': f'Upload failed: {str(exc)[:140]}'}), 500
+        finally:
+            del raw_bytes
+            try:
+                from app.utils.memory_guard import reclaim_memory
+                reclaim_memory(aggressive=False, min_interval=0.5)
+            except Exception:
+                pass
 
         return jsonify({
             'ok': True,

@@ -95,7 +95,8 @@ class _PurePcmOps:
             return b''
         lf = float(lfactor)
         rf = float(rfactor)
-        out = array.array('h', [0] * (len(a) * 2))
+        out = array.array('h')
+        out.frombytes(bytes(len(a) * 4))
         idx = 0
         for s in a:
             lv = int(s * lf)
@@ -198,7 +199,8 @@ def synthesize_broadcast_chime_pcm(ascending: bool = True, sample_rate: int = _S
         total_sec = 0.52
 
     n_frames = int(sample_rate * total_sec)
-    buf = array.array('h', [0] * (n_frames * 2))
+    buf = array.array('h')
+    buf.frombytes(bytes(n_frames * 4))
     two_pi = 2.0 * math.pi
 
     for n_idx, (freq, start_s, dur_s) in enumerate(notes):
@@ -437,7 +439,8 @@ def _render_musical_bar_loop(style: str, sample_rate: int) -> tuple[array.array,
             buf_l[pos] += val * 1.05
             buf_r[pos] += val * 0.95
 
-    interleaved = array.array('h', [0] * (n_frames * 2))
+    interleaved = array.array('h')
+    interleaved.frombytes(bytes(n_frames * 4))
     for i in range(n_frames):
         lv = int(buf_l[i])
         rv = int(buf_r[i])
@@ -482,7 +485,8 @@ def synthesize_music_bed_pcm(
     ramp_f = max(1, int(0.22 * sample_rate))
     outro_start = max(intro_f + ramp_f, total_frames - outro_f)
 
-    out = array.array('h', [0] * (total_frames * 2))
+    out = array.array('h')
+    out.frombytes(bytes(total_frames * 4))
     for i in range(total_frames):
         if i < intro_f:
             gain = 1.0
@@ -859,6 +863,7 @@ def generate_ai_jingle_mp3(
             mixed = pcm_ops.add(mixed, tail_pad, 2)
 
         master_pcm = _fade_stereo_pcm(mixed, fade_in_ms=25, fade_out_ms=220, sample_rate=_JINGLE_SR)
+        del bed, padded_voice, mixed, chime_in, chime_out
     else:
         # Voice-only spot: add gentle broadcast chime bookends so it still feels like a studio spot
         chime_in = synthesize_broadcast_chime_pcm(ascending=True, sample_rate=_JINGLE_SR)
@@ -870,6 +875,8 @@ def generate_ai_jingle_mp3(
             fade_out_ms=120,
             sample_rate=_JINGLE_SR,
         )
+        del chime_in, chime_out
+    del voice_pcm, voice_bytes
 
     try:
         import lameenc
@@ -883,6 +890,13 @@ def generate_ai_jingle_mp3(
     except Exception:
         mp3_bytes = b''.join(chunks)
         dur = round(max(3.0, len(mp3_bytes) / 6000.0), 1)
+    finally:
+        del master_pcm
+        try:
+            from app.utils.memory_guard import reclaim_memory
+            reclaim_memory(aggressive=False, min_interval=0.5)
+        except Exception:
+            pass
 
     return {
         'ok': True,
@@ -986,10 +1000,10 @@ def fetch_jingle_pcm_cached(
     upload_folder: str | None = None,
     raw_bytes_override: bytes | None = None,
 ) -> bytes:
-    """Download/read & decode a sponsor jingle to 24kHz studio stereo PCM (cached in RAM for 15 minutes)."""
+    """Download/read & decode a sponsor jingle to 24kHz studio stereo PCM (capped to 1 active entry in RAM)."""
     if not jingle or (not jingle.get('audio_url') and not raw_bytes_override):
         return b''
-    from app.utils.ttl_cache import ttl_get, ttl_set
+    from app.utils.ttl_cache import ttl_get, ttl_invalidate_prefix, ttl_set
 
     sig = jingle.get('sig') or jingle.get('audio_url') or 'override'
     ckey = f'jingle_pcm_v3:{sig}'
@@ -1028,7 +1042,7 @@ def fetch_jingle_pcm_cached(
                     try:
                         req = urllib.request.Request(url, headers=hdrs)
                         with urllib.request.urlopen(req, timeout=12) as resp:
-                            raw = resp.read(12 * 1024 * 1024)
+                            raw = resp.read(6 * 1024 * 1024)
                         if raw and len(raw) > 256:
                             break
                     except Exception:
@@ -1037,12 +1051,14 @@ def fetch_jingle_pcm_cached(
             raw = b''
 
     pcm, _ = (
-        decode_audio_to_studio_pcm(raw, max_seconds=45.0, target_rms=4900.0, sample_rate=_STUDIO_SR)
+        decode_audio_to_studio_pcm(raw, max_seconds=30.0, target_rms=4900.0, sample_rate=_STUDIO_SR)
         if raw
         else (b'', 0.0)
     )
+    del raw
     if pcm:
-        ttl_set(ckey, pcm, 900.0)
+        ttl_invalidate_prefix('jingle_pcm_v3:')
+        ttl_set(ckey, pcm, 300.0)
     return pcm
 
 

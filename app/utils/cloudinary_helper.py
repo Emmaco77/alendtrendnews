@@ -77,7 +77,10 @@ def upload_bytes_to_cloudinary(
             {'fetch_format': 'auto'},
         ]
     buf = io.BytesIO(data)
-    result = cloudinary.uploader.upload(buf, **kwargs)
+    try:
+        result = cloudinary.uploader.upload(buf, **kwargs)
+    finally:
+        buf.close()
     return {
         'url': result.get('secure_url') or '',
         'public_id': result.get('public_id') or '',

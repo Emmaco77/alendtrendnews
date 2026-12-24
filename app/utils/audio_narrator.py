@@ -362,7 +362,6 @@ def _parse_dialogue_turns(raw_content: str, duo: dict[str, Any], max_turns: int 
 
 
 def _call_fast_podcast_llm(sys_prompt: str, usr_prompt: str, duo: dict[str, Any], max_tokens: int = 1500, max_turns: int = 18) -> list[dict[str, str]]:
-    from concurrent.futures import ThreadPoolExecutor, as_completed
     from app.models.setting import SiteSetting
     from app.utils.ai_newsroom import NVIDIA_BASE_URL, NVIDIA_RECOMMENDED_MODELS, _model_extra_kwargs, get_nvidia_api_key
 
@@ -375,57 +374,44 @@ def _call_fast_podcast_llm(sys_prompt: str, usr_prompt: str, duo: dict[str, Any]
     if not api_key:
         return []
 
-    race_models = [
-        m for m in ('nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b')
+    candidates = [
+        m for m in ('nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3.5-super-vl-120b-a12b')
         if m in NVIDIA_RECOMMENDED_MODELS
     ]
-    if not race_models:
-        race_models = list(NVIDIA_RECOMMENDED_MODELS[:2])
+    if not candidates:
+        candidates = list(NVIDIA_RECOMMENDED_MODELS[:2])
 
-    def _invoke(cand: str) -> list[dict[str, str]]:
-        payload = json.dumps({
-            'model': cand,
-            'messages': [
-                {'role': 'system', 'content': sys_prompt},
-                {'role': 'user', 'content': usr_prompt},
-            ],
-            'temperature': 0.68,
-            'max_tokens': max_tokens,
-            **_model_extra_kwargs(cand),
-        }).encode('utf-8')
-        req = urllib.request.Request(
-            f'{NVIDIA_BASE_URL}/chat/completions',
-            data=payload,
-            method='POST',
-            headers={
-                'Authorization': f'Bearer {api_key}',
-                'Content-Type': 'application/json',
-            },
-        )
-        with urllib.request.urlopen(req, timeout=16) as resp:
-            data = json.loads(resp.read().decode('utf-8'))
-        content = (((data.get('choices') or [{}])[0].get('message') or {}).get('content') or '').strip()
-        return _parse_dialogue_turns(content, duo, max_turns=max_turns)
+    for cand in candidates:
+        try:
+            payload = json.dumps({
+                'model': cand,
+                'messages': [
+                    {'role': 'system', 'content': sys_prompt},
+                    {'role': 'user', 'content': usr_prompt},
+                ],
+                'temperature': 0.68,
+                'max_tokens': max_tokens,
+                **_model_extra_kwargs(cand),
+            }).encode('utf-8')
+            req = urllib.request.Request(
+                f'{NVIDIA_BASE_URL}/chat/completions',
+                data=payload,
+                method='POST',
+                headers={
+                    'Authorization': f'Bearer {api_key}',
+                    'Content-Type': 'application/json',
+                },
+            )
+            with urllib.request.urlopen(req, timeout=14) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+            content = (((data.get('choices') or [{}])[0].get('message') or {}).get('content') or '').strip()
+            turns = _parse_dialogue_turns(content, duo, max_turns=max_turns)
+            if turns:
+                return turns
+        except Exception:
+            continue
 
-    # Race both flagship NVIDIA models in parallel: first clean podcast script wins reliably in ~6–15s!
-    ex = ThreadPoolExecutor(max_workers=len(race_models))
-    futures = [ex.submit(_invoke, cand) for cand in race_models]
-    winner: list[dict[str, str]] = []
-    try:
-        for fut in as_completed(futures, timeout=18):
-            try:
-                turns = fut.result()
-                if turns:
-                    winner = turns
-                    break
-            except Exception:
-                continue
-    except Exception:
-        pass
-    finally:
-        ex.shutdown(wait=False, cancel_futures=True)
-
-    return winner
+    return []
 
 
 _OUTRO_VARIATIONS = [
@@ -1068,39 +1054,56 @@ async def _synth_raw_once(
     rate: str,
     pitch: str,
     first_chunk_timeout: float,
+    connector: Any = None,
 ) -> tuple[bytes, float]:
     import edge_tts
 
+    kwargs: dict[str, Any] = {
+        'voice': vid,
+        'rate': rate,
+        'pitch': pitch,
+        'connect_timeout': 4,
+        'receive_timeout': 10,
+        'max_retries': 0,
+    }
+    if connector is not None:
+        kwargs['connector'] = connector
     try:
-        comm = edge_tts.Communicate(
-            text,
-            voice=vid,
-            rate=rate,
-            pitch=pitch,
-            connect_timeout=4,
-            receive_timeout=10,
-            max_retries=0,
-        )
+        comm = edge_tts.Communicate(text, **kwargs)
     except TypeError:
-        comm = edge_tts.Communicate(text, voice=vid, rate=rate, pitch=pitch)
+        kwargs.pop('connector', None)
+        try:
+            comm = edge_tts.Communicate(text, **kwargs)
+        except TypeError:
+            comm = edge_tts.Communicate(text, voice=vid, rate=rate, pitch=pitch)
 
     buf = bytearray()
     last_end = 0.0
     stream_it = comm.stream().__aiter__()
-    while True:
-        step_timeout = first_chunk_timeout if not buf else 5.0
-        try:
-            msg = await asyncio.wait_for(stream_it.__anext__(), timeout=step_timeout)
-        except StopAsyncIteration:
-            break
-        mtype = msg.get('type')
-        if mtype == 'audio':
-            buf.extend(msg['data'])
-        elif mtype in ('SentenceBoundary', 'WordBoundary'):
-            end_s = ((msg.get('offset') or 0) + (msg.get('duration') or 0)) / 10_000_000.0
-            if end_s > last_end:
-                last_end = end_s
+    try:
+        while True:
+            step_timeout = first_chunk_timeout if not buf else 5.0
+            try:
+                msg = await asyncio.wait_for(stream_it.__anext__(), timeout=step_timeout)
+            except StopAsyncIteration:
+                break
+            mtype = msg.get('type')
+            if mtype == 'audio':
+                buf.extend(msg['data'])
+            elif mtype in ('SentenceBoundary', 'WordBoundary'):
+                end_s = ((msg.get('offset') or 0) + (msg.get('duration') or 0)) / 10_000_000.0
+                if end_s > last_end:
+                    last_end = end_s
+    finally:
+        aclose = getattr(stream_it, 'aclose', None)
+        if aclose is not None:
+            try:
+                await aclose()
+            except Exception:
+                pass
+
     raw = bytes(buf)
+    del buf
     if not raw:
         raise RuntimeError('Empty audio chunk returned by TTS stream.')
     trimmed = _trim_edge_mp3_frames(raw)
@@ -1120,6 +1123,7 @@ async def _synth_one_turn(
     sem: asyncio.Semaphore | None = None,
     fast_hedge: bool = False,
     degraded_counts: dict[str, int] | None = None,
+    connector: Any = None,
 ) -> tuple[bytes, float]:
     fb1 = _VOICE_FALLBACKS.get(voice_id, voice_id)
     fb2 = _VOICE_FALLBACKS.get(fb1, fb1)
@@ -1127,8 +1131,14 @@ async def _synth_one_turn(
     async def _call(vid: str, r: str, p: str, first_timeout: float, total_timeout: float = 9.0) -> tuple[bytes, float]:
         if sem is not None:
             async with sem:
-                return await asyncio.wait_for(_synth_raw_once(text, vid, r, p, first_timeout), timeout=total_timeout)
-        return await asyncio.wait_for(_synth_raw_once(text, vid, r, p, first_timeout), timeout=total_timeout)
+                return await asyncio.wait_for(
+                    _synth_raw_once(text, vid, r, p, first_timeout, connector=connector),
+                    timeout=total_timeout,
+                )
+        return await asyncio.wait_for(
+            _synth_raw_once(text, vid, r, p, first_timeout, connector=connector),
+            timeout=total_timeout,
+        )
 
     def _silence_done(task: asyncio.Task) -> None:
         if not task.cancelled():
@@ -1137,13 +1147,21 @@ async def _synth_one_turn(
             except Exception:
                 pass
 
-    # Unified 3-tier hedged racing:
-    # - fast_hedge=True  (2-turn ?stage=intro): 0.0s Multilingual HD -> 0.75s same-actor Neural -> 1.65s ultra-fast net
-    # - fast_hedge=False (full episode turns):  0.0s Multilingual HD -> 2.40s same-actor Neural -> 5.00s ultra-fast net
+    # Unified 3-tier hedged racing with clean cancellation teardown (zero leaked WebSockets/zlib buffers):
     if fb1 != voice_id:
         degraded = bool(not fast_hedge and degraded_counts is not None and degraded_counts.get(voice_id, 0) >= 2)
         active: set[asyncio.Task] = set()
         last_err: Exception | None = None
+
+        async def _cancel_remaining(tasks: set[asyncio.Task]) -> None:
+            if not tasks:
+                return
+            for rem in tasks:
+                rem.cancel()
+            try:
+                await asyncio.gather(*tasks, return_exceptions=True)
+            except Exception:
+                pass
 
         async def _drain_ready(wait_s: float) -> tuple[bytes, float] | None:
             nonlocal active, last_err
@@ -1153,8 +1171,9 @@ async def _synth_one_turn(
             for t in done:
                 try:
                     res = t.result()
-                    for rem in active:
-                        rem.cancel()
+                    rem = set(active)
+                    active.clear()
+                    await _cancel_remaining(rem)
                     return res
                 except Exception as exc:
                     last_err = exc
@@ -1163,31 +1182,37 @@ async def _synth_one_turn(
             return None
 
         t_primary: asyncio.Task | None = None
-        if not degraded:
-            t_primary = asyncio.create_task(_call(voice_id, rate, pitch, 2.8 if fast_hedge else 3.5, 8.0 if fast_hedge else 10.0))
-            t_primary.add_done_callback(_silence_done)
-            active.add(t_primary)
-            res = await _drain_ready(0.75 if fast_hedge else 2.4)
+        try:
+            if not degraded:
+                t_primary = asyncio.create_task(_call(voice_id, rate, pitch, 2.8 if fast_hedge else 3.5, 8.0 if fast_hedge else 10.0))
+                t_primary.add_done_callback(_silence_done)
+                active.add(t_primary)
+                res = await _drain_ready(0.75 if fast_hedge else 2.4)
+                if res is not None:
+                    return res
+
+            t_fb1 = asyncio.create_task(_call(fb1, '+0%', '+0Hz', 3.0 if fast_hedge else 4.0, 6.5 if fast_hedge else 9.0))
+            t_fb1.add_done_callback(_silence_done)
+            active.add(t_fb1)
+            res = await _drain_ready(0.90 if fast_hedge else 2.6)
             if res is not None:
                 return res
 
-        t_fb1 = asyncio.create_task(_call(fb1, '+0%', '+0Hz', 3.0 if fast_hedge else 4.0, 6.5 if fast_hedge else 9.0))
-        t_fb1.add_done_callback(_silence_done)
-        active.add(t_fb1)
-        res = await _drain_ready(0.90 if fast_hedge else 2.6)
-        if res is not None:
-            return res
+            if fb2 != fb1:
+                t_fb2 = asyncio.create_task(_call(fb2, '+0%', '+0Hz', 3.5, 6.5))
+                t_fb2.add_done_callback(_silence_done)
+                active.add(t_fb2)
 
-        if fb2 != fb1:
-            t_fb2 = asyncio.create_task(_call(fb2, '+0%', '+0Hz', 3.5, 6.5))
-            t_fb2.add_done_callback(_silence_done)
-            active.add(t_fb2)
-
-        while active:
-            res = await _drain_ready(9.0)
-            if res is not None:
-                return res
-        raise last_err or RuntimeError('Hedged TTS synthesis failed.')
+            while active:
+                res = await _drain_ready(9.0)
+                if res is not None:
+                    return res
+            raise last_err or RuntimeError('Hedged TTS synthesis failed.')
+        finally:
+            if active:
+                rem = set(active)
+                active.clear()
+                await _cancel_remaining(rem)
 
     return await _call(voice_id, rate, pitch, 3.5, 9.5)
 
@@ -1251,27 +1276,32 @@ def _fade_pcm_edges_mono(pcm: bytes, fade_in_ms: int = 6, fade_out_ms: int = 10)
     return arr.tobytes()
 
 
-def _fade_stereo_master_edges(pcm: bytes, fade_in_ms: int = 85, fade_out_ms: int = 220) -> bytes:
-    """Smooth broadcast fade-in at 0:00 and warm fade-out at episode close."""
+def _fade_stereo_segment(pcm: bytes, fade_in: bool = False, fade_out: bool = False, fade_in_ms: int = 85, fade_out_ms: int = 220) -> bytes:
+    """Apply raised-cosine stereo fade-in and/or fade-out ONLY to a short edge buffer (<= 250ms, ~24 KB)."""
     import array
     import math
 
-    arr = array.array('h')
-    arr.frombytes(pcm)
-    frames = len(arr) // 2
-    if frames < 64:
+    if not pcm or len(pcm) < 64:
         return pcm
-    fi = min(frames // 4, int(_STUDIO_SR * fade_in_ms / 1000))
-    fo = min(frames // 4, int(_STUDIO_SR * fade_out_ms / 1000))
-    for f in range(fi):
-        g = 0.5 - 0.5 * math.cos(math.pi * f / max(1, fi))
-        arr[f * 2] = int(arr[f * 2] * g)
-        arr[f * 2 + 1] = int(arr[f * 2 + 1] * g)
-    for f in range(fo):
-        idx = (frames - 1 - f) * 2
-        g = 0.5 - 0.5 * math.cos(math.pi * f / max(1, fo))
-        arr[idx] = int(arr[idx] * g)
-        arr[idx + 1] = int(arr[idx + 1] * g)
+    usable = len(pcm) - (len(pcm) % 4)
+    arr = array.array('h')
+    arr.frombytes(pcm[:usable])
+    frames = len(arr) // 2
+    if frames < 16:
+        return pcm
+    if fade_in:
+        fi = min(frames, int(_STUDIO_SR * fade_in_ms / 1000))
+        for f in range(fi):
+            g = 0.5 - 0.5 * math.cos(math.pi * f / max(1, fi))
+            arr[f * 2] = int(arr[f * 2] * g)
+            arr[f * 2 + 1] = int(arr[f * 2 + 1] * g)
+    if fade_out:
+        fo = min(frames, int(_STUDIO_SR * fade_out_ms / 1000))
+        for f in range(fo):
+            idx = (frames - 1 - f) * 2
+            g = 0.5 - 0.5 * math.cos(math.pi * f / max(1, fo))
+            arr[idx] = int(arr[idx] * g)
+            arr[idx + 1] = int(arr[idx + 1] * g)
     return arr.tobytes()
 
 
@@ -1279,6 +1309,7 @@ def _prep_turn_mono_pcm(mp3_chunk: bytes, audioop_mod, miniaudio_mod, target_rms
     """Decode Edge-TTS chunk to 24kHz mono PCM, tighten silence, level RMS loudness safely, and fade edges."""
     pcm_obj = miniaudio_mod.decode(mp3_chunk, nchannels=1, sample_rate=_STUDIO_SR)
     raw = pcm_obj.samples.tobytes()
+    del pcm_obj
     n_bytes = len(raw)
     if n_bytes < 960:
         return raw
@@ -1333,6 +1364,22 @@ def _find_natural_breath_slot(mono_pcm: bytes, audioop_mod) -> int | None:
     return best_offset
 
 
+def _downsample_rms_waveform(rms_buckets: list[int], count: int = 96, seed_hint: str = 'atn') -> list[int]:
+    """Downsample streaming RMS slices into 96 normalized broadcast waveform bars with zero extra PCM decode."""
+    if len(rms_buckets) < 12:
+        return _synthetic_waveform(seed_hint, count=count)
+    n = len(rms_buckets)
+    width = n / float(count)
+    bars: list[float] = []
+    for i in range(count):
+        s = int(i * width)
+        e = max(s + 1, int((i + 1) * width))
+        seg = rms_buckets[s:min(n, e)]
+        bars.append((sum(seg) / float(len(seg))) if seg else 0.0)
+    peak = max(bars) or 1.0
+    return [max(6, min(100, int(round(100.0 * v / peak)))) for v in bars]
+
+
 def _master_podcast_stereo_mp3(
     turn_chunks: list[bytes],
     turns: list[dict[str, str]],
@@ -1341,17 +1388,20 @@ def _master_podcast_stereo_mp3(
     midroll_insert: dict[str, Any] | None = None,
 ) -> tuple[bytes, float, float] | None:
     """
-    Podcast v13 Broadcast Studio Mastering Pipeline (pure C via miniaudio + audioop + lameenc):
-      1. Sample-accurate silence tightening + per-turn RMS loudness leveling + click-free edge fades.
-      2. Real 3D stereo studio table seating (Maya left-of-center, Liam right-of-center).
-      3. Physical acoustic conversational overlaps (75–120ms) on snappy human reactions, organic
-         jittered handoff timing (80–130ms) on normal turns, and unhurried 250–300ms pauses on
-         solemn/reflective beats.
-      4. Subtle -10 dB live co-host studio back-channeling ('Mm-hmm', 'Right') tucked into natural
-         mid-turn breath valleys on longer turns (Turns 3+ only so Turns 1–2 match ?stage=intro).
-      5. Optional seamless mid-roll sponsor jingle insertion (break chime -> stereo jingle -> return chime).
-      6. Continuous whisper-quiet (-54 dBFS) warm pink studio room tone + smooth broadcast fade-in/out.
-      7. Crisp 64kbps joint-stereo 24kHz LAME MP3 encoding.
+    Podcast v14 Low-RAM Streaming Broadcast Studio Mastering Pipeline (pure C via miniaudio + audioop + lameenc):
+      - Streams ONE turn at a time directly into LAME with a tiny 250ms rolling overlap tail (~24 KB),
+        cutting peak episode RAM from ~100 MiB down to ~3 MiB with IDENTICAL studio quality:
+        1. Sample-accurate silence tightening + per-turn RMS loudness leveling + click-free edge fades.
+        2. Real 3D stereo studio table seating (Maya left-of-center, Liam right-of-center).
+        3. Physical acoustic conversational overlaps (70–115ms) on snappy human reactions, organic
+           jittered handoff timing (80–130ms) on normal turns, and unhurried 245–305ms pauses on
+           solemn/reflective beats.
+        4. Subtle -10 dB live co-host studio back-channeling ('Mm-hmm', 'Right') tucked into natural
+           mid-turn breath valleys on longer turns (Turns 3+ only so Turns 1–2 match ?stage=intro).
+        5. Optional seamless mid-roll sponsor jingle insertion (break chime -> stereo jingle -> return chime).
+        6. Phase-continuous whisper-quiet (-54 dBFS) warm pink studio room tone mixed chunk-by-chunk
+           + smooth 85ms fade-in & 220ms fade-out + in-pass 96-bar RMS waveform computation.
+        7. Crisp 64kbps joint-stereo 24kHz LAME MP3 encoding.
     Returns `(mp3_bytes, total_duration_sec, intro_end_sec)` or `None` if unavailable.
     """
     try:
@@ -1361,23 +1411,7 @@ def _master_podcast_stereo_mp3(
     except Exception:
         return None
 
-    mono_turns: list[tuple[int, str, str, bytes]] = []
-    try:
-        for idx, chunk in enumerate(turn_chunks):
-            if not chunk:
-                continue
-            spk = turns[idx].get('speaker', 'A') if idx < len(turns) else 'A'
-            txt = turns[idx].get('text', '') if idx < len(turns) else ''
-            mono = _prep_turn_mono_pcm(chunk, audioop, miniaudio)
-            if mono:
-                mono_turns.append((idx, spk, txt, mono))
-    except Exception:
-        return None
-
-    if not mono_turns:
-        return None
-
-    # Pre-decode optional subtle studio back-channel cues ('A': Maya 'Mm-hmm', 'B': Liam 'Right'/'Mm-hmm')
+    # Pre-decode optional subtle studio back-channel cues (~48 KB each)
     bc_stereo: dict[str, bytes] = {}
     if backchannels:
         for key, raw_bc in backchannels.items():
@@ -1396,113 +1430,207 @@ def _master_podcast_stereo_mp3(
     midroll_pcm = midroll_insert.get('pcm') if isinstance(midroll_insert, dict) else b''
     midroll_done = False
 
-    stereo_out = bytearray()
-    intro_end_sec = 0.0
-    bc_budget = 2
-
-    for pos, (orig_idx, spk, txt, mono) in enumerate(mono_turns):
-        # Maya seated slightly left-of-center, Liam slightly right-of-center across studio desk
-        pan_l, pan_r = (0.96, 0.77) if spk != 'B' else (0.77, 0.96)
-        turn_st = bytearray(audioop.tostereo(mono, 2, pan_l, pan_r))
-        turn_meta = turns[orig_idx] if orig_idx < len(turns) and isinstance(turns[orig_idx], dict) else {}
-        is_jingle_turn = bool(turn_meta.get('_jingle_lead_in') or turn_meta.get('_jingle_return'))
-
-        # Subtle live co-host back-channel tucked into natural mid-turn breath pause (Turn 3+ only!)
-        if orig_idx >= 2 and not is_jingle_turn and bc_budget > 0 and bc_stereo:
-            slot_mono = _find_natural_breath_slot(mono, audioop)
-            if slot_mono is not None:
-                listener = 'B' if spk != 'B' else 'A'
-                is_solemn_turn = bool(_SIGH_REFLECTIVE_RE.search(txt))
-                bc_key = f"{listener}_soft" if is_solemn_turn else (f"{listener}_warm" if f"{listener}_warm" in bc_stereo else f"{listener}_soft")
-                cue = bc_stereo.get(bc_key) or bc_stereo.get(f"{listener}_soft")
-                if cue:
-                    slot_st = slot_mono * 2  # mono bytes -> stereo bytes
-                    if slot_st + len(cue) < len(turn_st):
-                        target_slice = bytes(turn_st[slot_st:slot_st + len(cue)])
-                        turn_st[slot_st:slot_st + len(cue)] = audioop.add(target_slice, cue, 2)
-                        bc_budget -= 1
-
-        turn_st_bytes = bytes(turn_st)
-        is_post_intro_start = (intro_boundary_idx >= 0 and orig_idx == intro_boundary_idx + 1)
-        just_returned_from_jingle = bool(turn_meta.get('_jingle_return'))
-        if pos == 0:
-            stereo_out.extend(turn_st_bytes)
-        elif just_returned_from_jingle and midroll_done:
-            # Clean broadcast breath after the welcome-back chime
-            stereo_out.extend(bytes(int(_STUDIO_SR * 0.19) * 4))
-            stereo_out.extend(turn_st_bytes)
-        else:
-            prev_txt = mono_turns[pos - 1][2]
-            prev_solemn = bool(_SIGH_REFLECTIVE_RE.search(prev_txt))
-            next_snappy = (not is_post_intro_start) and (not is_jingle_turn) and bool(len(txt.split()) <= 12 or _SNAPPY_OVERLAP_RE.search(txt))
-            jitter_seed = _story_seed_int(f"gap:{orig_idx}:{txt[:24]}")
-
-            if prev_solemn:
-                # Unhurried reflective breath pause (245–305ms)
-                gap_ms = 245 + (jitter_seed % 60)
-                gap_bytes = (int(_STUDIO_SR * gap_ms / 1000) * 4)
-                stereo_out.extend(bytes(gap_bytes))
-                if is_post_intro_start:
-                    intro_end_sec = round(len(stereo_out) / float(_STUDIO_SR * 4), 3)
-                stereo_out.extend(turn_st_bytes)
-            elif next_snappy and len(stereo_out) > 16000 and len(turn_st_bytes) > 16000:
-                # Real physical studio conversational overlap (70–115ms)
-                ov_ms = 70 + (jitter_seed % 46)
-                ov_bytes = (int(_STUDIO_SR * ov_ms / 1000) * 4)
-                ov_bytes = min(ov_bytes, len(stereo_out) // 3, len(turn_st_bytes) // 3)
-                ov_bytes -= ov_bytes % 4
-                if ov_bytes >= 400:
-                    tail = bytes(stereo_out[-ov_bytes:])
-                    # Gently duck outgoing tail by 15% during overlap so incoming host enters crisply
-                    tail_ducked = audioop.mul(tail, 2, 0.85)
-                    mixed = audioop.add(tail_ducked, turn_st_bytes[:ov_bytes], 2)
-                    stereo_out[-ov_bytes:] = mixed
-                    stereo_out.extend(turn_st_bytes[ov_bytes:])
-                else:
-                    stereo_out.extend(turn_st_bytes)
-            else:
-                # Crisp organic studio handoff pause (80–130ms)
-                gap_ms = 80 + (jitter_seed % 50)
-                gap_bytes = (int(_STUDIO_SR * gap_ms / 1000) * 4)
-                stereo_out.extend(bytes(gap_bytes))
-                if is_post_intro_start:
-                    intro_end_sec = round(len(stereo_out) / float(_STUDIO_SR * 4), 3)
-                stereo_out.extend(turn_st_bytes)
-
-        # Seamless mid-roll sponsor jingle right after the presenter's break-in handoff turn
-        if midroll_pcm and midroll_after is not None and orig_idx == midroll_after and not midroll_done:
-            from app.utils.audio_jingles import synthesize_broadcast_chime_pcm
-            stereo_out.extend(bytes(int(_STUDIO_SR * 0.21) * 4))
-            j_start_sec = round(len(stereo_out) / float(_STUDIO_SR * 4), 2)
-            stereo_out.extend(synthesize_broadcast_chime_pcm(ascending=True))
-            stereo_out.extend(bytes(int(_STUDIO_SR * 0.11) * 4))
-            stereo_out.extend(midroll_pcm)
-            stereo_out.extend(bytes(int(_STUDIO_SR * 0.13) * 4))
-            stereo_out.extend(synthesize_broadcast_chime_pcm(ascending=False))
-            j_end_sec = round(len(stereo_out) / float(_STUDIO_SR * 4), 2)
-            if turns and isinstance(turns[0], dict):
-                turns[0]['_jingle_span'] = (j_start_sec, j_end_sec)
-            midroll_done = True
-
-        if orig_idx == intro_boundary_idx and intro_end_sec <= 0.0:
-            # Sample-accurate end of Turn 2 (updated to exact Turn 3 start above when Turn 3 exists)
-            intro_end_sec = round(len(stereo_out) / float(_STUDIO_SR * 4), 3)
-
-    # Mix continuous whisper-quiet warm broadcast studio room tone across the entire timeline
     tile = _get_studio_room_tone_tile()
-    reps = (len(stereo_out) // len(tile)) + 1
-    room_track = (tile * reps)[:len(stereo_out)]
-    master_pcm = audioop.add(bytes(stereo_out), room_track, 2)
-    master_pcm = _fade_stereo_master_edges(master_pcm, fade_in_ms=85, fade_out_ms=220)
-
-    # Encode crisp 64kbps joint-stereo 24kHz MP3 via LAME
+    tile_len = len(tile)
     enc = lameenc.Encoder()
     enc.set_bit_rate(64)
     enc.set_in_sample_rate(_STUDIO_SR)
     enc.set_channels(2)
     enc.set_quality(7)
-    mp3_bytes = bytes(enc.encode(master_pcm) + enc.flush())
-    total_dur = round(len(master_pcm) / float(_STUDIO_SR * 4), 2)
+
+    # 250ms stereo tail buffer (24,000 bytes) covers both max 115ms overlaps and 220ms fade-out
+    keep_tail_bytes = int(_STUDIO_SR * 0.25) * 4
+    fade_in_bytes = int(_STUDIO_SR * 0.085) * 4
+    slice_step = 24000  # 250ms stereo chunks -> tiny working set + accurate RMS waveform buckets
+
+    mp3_parts: list[bytes] = []
+    rms_buckets: list[int] = []
+    pending = bytearray()
+    emitted_bytes = 0
+    room_pos = 0
+    fade_in_done = False
+
+    def _mix_room_slice(chunk: bytes) -> bytes:
+        nonlocal room_pos
+        n = len(chunk)
+        if n <= 0 or tile_len <= 0:
+            return chunk
+        if room_pos + n <= tile_len:
+            r_seg = tile[room_pos:room_pos + n]
+            room_pos = (room_pos + n) % tile_len
+        else:
+            parts_r = []
+            rem = n
+            while rem > 0:
+                take = min(rem, tile_len - room_pos)
+                parts_r.append(tile[room_pos:room_pos + take])
+                room_pos = (room_pos + take) % tile_len
+                rem -= take
+            r_seg = b''.join(parts_r)
+        return audioop.add(chunk, r_seg, 2)
+
+    def _emit_bytes(raw_stereo: bytes) -> None:
+        nonlocal emitted_bytes, fade_in_done
+        usable = len(raw_stereo) - (len(raw_stereo) % 4)
+        if usable <= 0:
+            return
+        off = 0
+        while off < usable:
+            end = min(usable, off + slice_step)
+            seg = raw_stereo[off:end]
+            mixed = _mix_room_slice(seg)
+            if not fade_in_done:
+                if len(mixed) >= fade_in_bytes:
+                    head = _fade_stereo_segment(mixed[:fade_in_bytes], fade_in=True, fade_in_ms=85)
+                    mixed = head + mixed[fade_in_bytes:]
+                else:
+                    mixed = _fade_stereo_segment(mixed, fade_in=True, fade_in_ms=85)
+                fade_in_done = True
+            rms_buckets.append(audioop.rms(mixed, 2))
+            encoded = enc.encode(mixed)
+            if encoded:
+                mp3_parts.append(bytes(encoded))
+            emitted_bytes += len(mixed)
+            off = end
+
+    def _flush_pending(keep_bytes: int) -> None:
+        if len(pending) <= keep_bytes:
+            return
+        cut = len(pending) - keep_bytes
+        cut -= cut % 4
+        if cut <= 0:
+            return
+        _emit_bytes(bytes(pending[:cut]))
+        del pending[:cut]
+
+    def _timeline_bytes() -> int:
+        return emitted_bytes + len(pending)
+
+    intro_end_sec = 0.0
+    bc_budget = 2
+    processed_count = 0
+    prev_txt = ''
+
+    try:
+        for orig_idx, chunk in enumerate(turn_chunks):
+            if not chunk:
+                continue
+            turn_meta = turns[orig_idx] if orig_idx < len(turns) and isinstance(turns[orig_idx], dict) else {}
+            spk = turn_meta.get('speaker', 'A')
+            txt = turn_meta.get('text', '')
+            mono = _prep_turn_mono_pcm(chunk, audioop, miniaudio)
+            if not mono:
+                continue
+
+            # Maya seated slightly left-of-center, Liam slightly right-of-center across studio desk
+            pan_l, pan_r = (0.96, 0.77) if spk != 'B' else (0.77, 0.96)
+            turn_st = bytearray(audioop.tostereo(mono, 2, pan_l, pan_r))
+            is_jingle_turn = bool(turn_meta.get('_jingle_lead_in') or turn_meta.get('_jingle_return'))
+
+            # Subtle live co-host back-channel tucked into natural mid-turn breath pause (Turn 3+ only!)
+            if orig_idx >= 2 and not is_jingle_turn and bc_budget > 0 and bc_stereo:
+                slot_mono = _find_natural_breath_slot(mono, audioop)
+                if slot_mono is not None:
+                    listener = 'B' if spk != 'B' else 'A'
+                    is_solemn_turn = bool(_SIGH_REFLECTIVE_RE.search(txt))
+                    bc_key = f"{listener}_soft" if is_solemn_turn else (f"{listener}_warm" if f"{listener}_warm" in bc_stereo else f"{listener}_soft")
+                    cue = bc_stereo.get(bc_key) or bc_stereo.get(f"{listener}_soft")
+                    if cue:
+                        slot_st = slot_mono * 2
+                        if slot_st + len(cue) < len(turn_st):
+                            target_slice = bytes(turn_st[slot_st:slot_st + len(cue)])
+                            turn_st[slot_st:slot_st + len(cue)] = audioop.add(target_slice, cue, 2)
+                            bc_budget -= 1
+            del mono
+
+            is_post_intro_start = (intro_boundary_idx >= 0 and orig_idx == intro_boundary_idx + 1)
+            just_returned_from_jingle = bool(turn_meta.get('_jingle_return'))
+
+            if processed_count == 0:
+                pending.extend(turn_st)
+            elif just_returned_from_jingle and midroll_done:
+                pending.extend(bytes(int(_STUDIO_SR * 0.19) * 4))
+                pending.extend(turn_st)
+            else:
+                prev_solemn = bool(_SIGH_REFLECTIVE_RE.search(prev_txt))
+                next_snappy = (not is_post_intro_start) and (not is_jingle_turn) and bool(len(txt.split()) <= 12 or _SNAPPY_OVERLAP_RE.search(txt))
+                jitter_seed = _story_seed_int(f"gap:{orig_idx}:{txt[:24]}")
+
+                if prev_solemn:
+                    gap_ms = 245 + (jitter_seed % 60)
+                    pending.extend(bytes(int(_STUDIO_SR * gap_ms / 1000) * 4))
+                    if is_post_intro_start:
+                        intro_end_sec = round(_timeline_bytes() / float(_STUDIO_SR * 4), 3)
+                    pending.extend(turn_st)
+                elif next_snappy and len(pending) > 16000 and len(turn_st) > 16000:
+                    ov_ms = 70 + (jitter_seed % 46)
+                    ov_bytes = int(_STUDIO_SR * ov_ms / 1000) * 4
+                    ov_bytes = min(ov_bytes, len(pending) // 2, len(turn_st) // 3)
+                    ov_bytes -= ov_bytes % 4
+                    if ov_bytes >= 400:
+                        tail = bytes(pending[-ov_bytes:])
+                        tail_ducked = audioop.mul(tail, 2, 0.85)
+                        mixed_ov = audioop.add(tail_ducked, bytes(turn_st[:ov_bytes]), 2)
+                        pending[-ov_bytes:] = mixed_ov
+                        pending.extend(memoryview(turn_st)[ov_bytes:])
+                    else:
+                        pending.extend(turn_st)
+                else:
+                    gap_ms = 80 + (jitter_seed % 50)
+                    pending.extend(bytes(int(_STUDIO_SR * gap_ms / 1000) * 4))
+                    if is_post_intro_start:
+                        intro_end_sec = round(_timeline_bytes() / float(_STUDIO_SR * 4), 3)
+                    pending.extend(turn_st)
+
+            del turn_st
+            processed_count += 1
+            prev_txt = txt
+
+            # Flush immediately down to 250ms tail so RAM stays flat (~2-3 MB) across all turns!
+            _flush_pending(keep_tail_bytes)
+
+            # Seamless mid-roll sponsor jingle right after the presenter's break-in handoff turn
+            if midroll_pcm and midroll_after is not None and orig_idx == midroll_after and not midroll_done:
+                from app.utils.audio_jingles import synthesize_broadcast_chime_pcm
+                pending.extend(bytes(int(_STUDIO_SR * 0.21) * 4))
+                j_start_sec = round(_timeline_bytes() / float(_STUDIO_SR * 4), 2)
+                pending.extend(synthesize_broadcast_chime_pcm(ascending=True))
+                pending.extend(bytes(int(_STUDIO_SR * 0.11) * 4))
+                _flush_pending(0)
+                # Stream the mid-roll jingle directly in bounded chunks (zero giant copy!)
+                _emit_bytes(midroll_pcm)
+                pending.extend(bytes(int(_STUDIO_SR * 0.13) * 4))
+                pending.extend(synthesize_broadcast_chime_pcm(ascending=False))
+                j_end_sec = round(_timeline_bytes() / float(_STUDIO_SR * 4), 2)
+                if turns and isinstance(turns[0], dict):
+                    turns[0]['_jingle_span'] = (j_start_sec, j_end_sec)
+                midroll_done = True
+                _flush_pending(keep_tail_bytes)
+
+            if orig_idx == intro_boundary_idx and intro_end_sec <= 0.0:
+                intro_end_sec = round(_timeline_bytes() / float(_STUDIO_SR * 4), 3)
+    except Exception:
+        return None
+
+    if processed_count == 0:
+        return None
+
+    # Smooth 220ms fade-out on the remaining <=250ms tail buffer, then flush LAME
+    if pending:
+        faded_tail = _fade_stereo_segment(bytes(pending), fade_in=(not fade_in_done), fade_out=True, fade_in_ms=85, fade_out_ms=220)
+        pending.clear()
+        fade_in_done = True
+        _emit_bytes(faded_tail)
+
+    flushed = enc.flush()
+    if flushed:
+        mp3_parts.append(bytes(flushed))
+    mp3_bytes = b''.join(mp3_parts)
+    del mp3_parts, bc_stereo
+
+    total_dur = round(emitted_bytes / float(_STUDIO_SR * 4), 2)
+    if turns and isinstance(turns[0], dict):
+        turns[0]['_waveform'] = _downsample_rms_waveform(rms_buckets, count=96)
     return mp3_bytes, total_dur, intro_end_sec
 
 
@@ -1512,16 +1640,22 @@ async def _synthesize_podcast_async(
     midroll_insert: dict[str, Any] | None = None,
 ) -> tuple[bytes, float]:
     """
-    Podcast v13 — Synthesize two-host turns in parallel with expressive micro-prosody,
-    concurrent live studio back-channel cues, 3D stereo studio table mastering, real
-    conversational overlaps, optional mid-roll sponsor jingle, warm studio room tone,
-    and sample-accurate Turn 2 -> Turn 3 handoff.
+    Podcast v14 — Low-RAM two-host synthesis with shared aiohttp connector, bounded turn
+    concurrency (4), streaming stereo mastering, conversational overlaps, back-channels,
+    optional mid-roll sponsor jingle, and sample-accurate Turn 2 -> Turn 3 handoff.
     """
     is_intro_only = len(turns) <= 2
-    sem = asyncio.Semaphore(8)
+    sem = asyncio.Semaphore(4)
     degraded_counts: dict[str, int] = {}
-    split_budget = [4]  # Up to 4 multi-emotion intra-turn beats per episode for vivid vocal inflection
+    split_budget = [4]
     intro_boundary_idx = 1 if len(turns) >= 2 else 0
+
+    connector = None
+    try:
+        import aiohttp
+        connector = aiohttp.TCPConnector(limit=6, force_close=True)
+    except Exception:
+        connector = None
 
     async def _synth_turn_clauses(idx: int, t: dict[str, str]) -> bytes:
         is_maya = t['speaker'] != 'B'
@@ -1529,7 +1663,6 @@ async def _synthesize_podcast_async(
         base_r = host.get('rate', '+0%')
         base_p = host.get('pitch', '+0Hz')
 
-        # For 2-turn ?stage=intro: synthesize short sentences in parallel (~1.6–2.4s for ~25s audio!)
         if is_intro_only:
             sents = [s.strip() for s in re.split(r'(?<=[.!?])\s+', (t.get('text') or '').strip()) if s.strip()]
             if len(sents) >= 2 and len((t.get('text') or '').split()) >= 16:
@@ -1542,6 +1675,7 @@ async def _synthesize_podcast_async(
                         sem=None,
                         fast_hedge=True,
                         degraded_counts=degraded_counts,
+                        connector=connector,
                     )
                     for s in sents
                 ))
@@ -1549,7 +1683,7 @@ async def _synthesize_podcast_async(
                 for p_idx, (chunk, _) in enumerate(parts):
                     joined.extend(chunk)
                     if p_idx + 1 < len(parts):
-                        joined.extend(_SILENT_MPEG2_FRAME * 4)  # 96ms natural inter-sentence breath
+                        joined.extend(_SILENT_MPEG2_FRAME * 4)
                 return bytes(joined)
             r, p = _expressive_prosody(t['text'], base_r, base_p, is_maya)
             raw, _ = await _synth_one_turn(
@@ -1560,10 +1694,10 @@ async def _synthesize_podcast_async(
                 sem=None,
                 fast_hedge=True,
                 degraded_counts=degraded_counts,
+                connector=connector,
             )
             return raw
 
-        # Full episode: keep Turns 0-1 aligned with intro; allow expressive multi-beat splits on Turns 2+
         if idx <= 1 or split_budget[0] <= 0 or t.get('_jingle_lead_in') or t.get('_jingle_return'):
             r, p = _expressive_prosody(t['text'], base_r, base_p, is_maya)
             raw, _ = await _synth_one_turn(
@@ -1574,55 +1708,61 @@ async def _synthesize_podcast_async(
                 sem=sem,
                 fast_hedge=False,
                 degraded_counts=degraded_counts,
+                connector=connector,
             )
             return raw
 
         clauses = _split_expressive_clauses(t['text'], base_rate=base_r, base_pitch=base_p, is_maya=is_maya)
         if len(clauses) == 1:
             txt, r, p = clauses[0]
-            raw, _ = await _synth_one_turn(txt, host['voice'], rate=r, pitch=p, sem=sem, degraded_counts=degraded_counts)
+            raw, _ = await _synth_one_turn(txt, host['voice'], rate=r, pitch=p, sem=sem, degraded_counts=degraded_counts, connector=connector)
             return raw
 
         split_budget[0] -= 1
         parts = await asyncio.gather(*(
-            _synth_one_turn(txt, host['voice'], rate=r, pitch=p, sem=sem, degraded_counts=degraded_counts)
+            _synth_one_turn(txt, host['voice'], rate=r, pitch=p, sem=sem, degraded_counts=degraded_counts, connector=connector)
             for txt, r, p in clauses
         ))
         joined = bytearray()
         for p_idx, (chunk, _) in enumerate(parts):
             joined.extend(chunk)
             if p_idx + 1 < len(parts):
-                joined.extend(_SILENT_MPEG2_FRAME * 4)  # 96ms intra-turn natural breath
+                joined.extend(_SILENT_MPEG2_FRAME * 4)
         return bytes(joined)
 
     async def _safe_bc(text: str, voice_id: str) -> bytes:
         try:
-            raw, _ = await _synth_one_turn(text, voice_id, rate='+0%', pitch='+0Hz', sem=sem, degraded_counts=degraded_counts)
+            raw, _ = await _synth_one_turn(text, voice_id, rate='+0%', pitch='+0Hz', sem=sem, degraded_counts=degraded_counts, connector=connector)
             return raw
         except Exception:
             return b''
 
-    # Synthesize all dialogue turns AND (for full episodes) subtle co-host listening cues concurrently!
-    turn_coros = [_synth_turn_clauses(idx, t) for idx, t in enumerate(turns)]
-    want_bc = len(turns) >= 5 and duo.get('A', {}).get('voice') != duo.get('B', {}).get('voice')
-    if want_bc:
-        results = await asyncio.gather(
-            *turn_coros,
-            _safe_bc('Mm-hmm.', duo['A']['voice']),
-            _safe_bc('Right.', duo['B']['voice']),
-            _safe_bc('Mm-hmm.', duo['B']['voice']),
-        )
-        turn_chunks = list(results[:-3])
-        backchannels = {
-            'A_soft': results[-3],
-            'B_warm': results[-2],
-            'B_soft': results[-1],
-        }
-    else:
-        turn_chunks = list(await asyncio.gather(*turn_coros))
-        backchannels = {}
+    try:
+        turn_coros = [_synth_turn_clauses(idx, t) for idx, t in enumerate(turns)]
+        want_bc = len(turns) >= 5 and duo.get('A', {}).get('voice') != duo.get('B', {}).get('voice')
+        if want_bc:
+            results = await asyncio.gather(
+                *turn_coros,
+                _safe_bc('Mm-hmm.', duo['A']['voice']),
+                _safe_bc('Right.', duo['B']['voice']),
+                _safe_bc('Mm-hmm.', duo['B']['voice']),
+            )
+            turn_chunks = list(results[:-3])
+            backchannels = {
+                'A_soft': results[-3],
+                'B_warm': results[-2],
+                'B_soft': results[-1],
+            }
+        else:
+            turn_chunks = list(await asyncio.gather(*turn_coros))
+            backchannels = {}
+    finally:
+        if connector is not None:
+            try:
+                await connector.close()
+            except Exception:
+                pass
 
-    # Primary studio mastering path: stereo seating + conversational overlaps + back-channels + midroll jingle + room tone + LAME encode
     mastered = _master_podcast_stereo_mp3(
         turn_chunks=turn_chunks,
         turns=turns,
@@ -1636,7 +1776,6 @@ async def _synthesize_podcast_async(
             turns[0]['_dur'] = intro_end_sec
         return mp3_bytes, total_dur
 
-    # Automatic fallback to exact MPEG-2 CBR frame stitcher if PCM encoder is unavailable
     combined = bytearray()
     for idx, chunk_bytes in enumerate(turn_chunks):
         if not chunk_bytes:
@@ -1723,6 +1862,14 @@ def _audio_profile(data: bytes, fallback: float, seed_hint: str = 'atn') -> tupl
     return est_dur, _synthetic_waveform(seed_hint or str(len(data)))
 
 
+import threading as _threading
+
+_FULL_SYNTH_SEM = _threading.BoundedSemaphore(1)
+_INTRO_SYNTH_SEM = _threading.BoundedSemaphore(2)
+_INFLIGHT_LOCK = _threading.Lock()
+_INFLIGHT_SYNTH: dict[str, tuple[_threading.Event, dict[str, Any] | None]] = {}
+
+
 def _build_inline_intro_payload(
     intro_turns: dict[str, str] | list[dict[str, str]],
     duo: dict[str, Any],
@@ -1735,26 +1882,34 @@ def _build_inline_intro_payload(
     and return inline base64 MP3 so playback starts fast with zero-gap handoff into Turn 3.
     """
     import base64
+    from app.utils.memory_guard import reclaim_memory
 
-    turn_list = [intro_turns] if isinstance(intro_turns, dict) else list(intro_turns or [])
-    mp3_bytes, raw_dur = synthesize_podcast_mp3(turn_list, duo)
-    intro_dur, _ = _audio_profile(mp3_bytes, raw_dur, seed_hint=mode_label)
-    b64 = base64.b64encode(mp3_bytes).decode('ascii')
-    return {
-        'ok': True,
-        'stage': 'intro',
-        'audio_url': f'data:audio/mpeg;base64,{b64}',
-        'intro_duration_seconds': round(float(intro_dur), 2),
-        'duration_seconds': round(float(est_seconds), 1),
-        'duration_label': format_duration(est_seconds),
-        'waveform': [],
-        'hosts': duo['hosts_label'],
-        'format': 'podcast',
-        'mode': mode_label,
-        'cached': False,
-        'storage': 'stream',
-        **extras,
-    }
+    if not _INTRO_SYNTH_SEM.acquire(timeout=10.0):
+        raise RuntimeError('Audio studio is currently busy.')
+    try:
+        turn_list = [intro_turns] if isinstance(intro_turns, dict) else list(intro_turns or [])
+        mp3_bytes, raw_dur = synthesize_podcast_mp3(turn_list, duo)
+        intro_dur = raw_dur if (raw_dur and raw_dur > 1.0) else _audio_profile(mp3_bytes, raw_dur, seed_hint=mode_label)[0]
+        b64 = base64.b64encode(mp3_bytes).decode('ascii')
+        del mp3_bytes
+        return {
+            'ok': True,
+            'stage': 'intro',
+            'audio_url': f'data:audio/mpeg;base64,{b64}',
+            'intro_duration_seconds': round(float(intro_dur), 2),
+            'duration_seconds': round(float(est_seconds), 1),
+            'duration_label': format_duration(est_seconds),
+            'waveform': [],
+            'hosts': duo['hosts_label'],
+            'format': 'podcast',
+            'mode': mode_label,
+            'cached': False,
+            'storage': 'stream',
+            **extras,
+        }
+    finally:
+        _INTRO_SYNTH_SEM.release()
+        reclaim_memory(aggressive=False, min_interval=3.0)
 
 
 def _extract_intro_duration(turns: list[dict[str, str]]) -> float:
@@ -1792,27 +1947,37 @@ def _cloudinary_url_exists(url: str, allow_network: bool = True) -> int:
     return clen
 
 
-def _prune_local_audio_cache(max_files: int = 36) -> None:
-    """Keep /tmp/alendtrend_audio bounded on Render free-tier containers so disk/tmpfs never fills."""
+def _prune_local_audio_cache(max_files: int = 6, max_meta: int = 48) -> None:
+    """Keep /tmp/alendtrend_audio tiny on Render 512 MiB containers so tmpfs/page-cache never bloats RAM."""
     try:
         if not os.path.isdir(AUDIO_LOCAL_CACHE_DIR):
             return
         mp3s = []
+        metas = []
         for name in os.listdir(AUDIO_LOCAL_CACHE_DIR):
+            full = os.path.join(AUDIO_LOCAL_CACHE_DIR, name)
+            try:
+                mt = os.path.getmtime(full)
+            except OSError:
+                continue
             if name.endswith('.mp3'):
-                full = os.path.join(AUDIO_LOCAL_CACHE_DIR, name)
+                mp3s.append((mt, full))
+            elif name.endswith('.mp3.json'):
+                metas.append((mt, full))
+        if len(mp3s) > max_files:
+            mp3s.sort(key=lambda item: item[0], reverse=True)
+            for _, old_path in mp3s[max_files:]:
                 try:
-                    mp3s.append((os.path.getmtime(full), full))
+                    if os.path.isfile(old_path):
+                        os.remove(old_path)
                 except OSError:
-                    continue
-        if len(mp3s) <= max_files:
-            return
-        mp3s.sort(key=lambda item: item[0], reverse=True)
-        for _, old_path in mp3s[max_files:]:
-            for target in (old_path, old_path + '.json'):
+                    pass
+        if len(metas) > max_meta:
+            metas.sort(key=lambda item: item[0], reverse=True)
+            for _, old_meta in metas[max_meta:]:
                 try:
-                    if os.path.isfile(target):
-                        os.remove(target)
+                    if os.path.isfile(old_meta):
+                        os.remove(old_meta)
                 except OSError:
                     pass
     except Exception:
@@ -1827,35 +1992,29 @@ def _synthesize_with_optional_jingle(
     seed_key: str,
 ) -> tuple[list[dict[str, str]], bytes, float, bool]:
     """
-    Build podcast turns and concurrently fetch/decode any active mid-roll sponsor jingle,
-    splicing natural presenter break-in & welcome-back lines cleanly after Turn 3 (~35-50s in).
+    Build podcast turns and fetch/decode any active mid-roll sponsor jingle sequentially
+    (avoiding extra worker thread stacks on 512 MiB Render), splicing natural presenter
+    break-in & welcome-back lines cleanly after Turn 3 (~35-50s in).
     """
-    from concurrent.futures import ThreadPoolExecutor
-
     upload_folder = None
     try:
         upload_folder = current_app.config.get('UPLOAD_FOLDER', 'uploads')
     except Exception:
         upload_folder = 'uploads'
 
+    turns = turns_builder()
     jingle_pcm = b''
     if midroll_jingle:
-        from app.utils.audio_jingles import fetch_jingle_pcm_cached
-        with ThreadPoolExecutor(max_workers=1) as ex:
-            fut = ex.submit(fetch_jingle_pcm_cached, midroll_jingle, upload_folder)
-            turns = turns_builder()
-            try:
-                jingle_pcm = fut.result(timeout=14.0) or b''
-            except Exception:
-                jingle_pcm = b''
-    else:
-        turns = turns_builder()
+        try:
+            from app.utils.audio_jingles import fetch_jingle_pcm_cached
+            jingle_pcm = fetch_jingle_pcm_cached(midroll_jingle, upload_folder) or b''
+        except Exception:
+            jingle_pcm = b''
 
     midroll_insert = None
     jingle_applied = False
     if midroll_jingle and jingle_pcm and len(jingle_pcm) > 4000 and len(turns) >= 4:
         from app.utils.audio_jingles import build_midroll_break_turns
-        # Place right after Turn 3 (~35-50s in) so listeners hear the sponsor break naturally within the first minute
         mid_pos = 3 if len(turns) >= 5 else 2
         prev_spk = turns[mid_pos - 1].get('speaker', 'A') if mid_pos > 0 else 'A'
         break_spk = 'B' if prev_spk == 'A' else 'A'
@@ -1870,6 +2029,7 @@ def _synthesize_with_optional_jingle(
         mp3_bytes, duration_sec = synthesize_podcast_mp3(turns, duo, midroll_insert=midroll_insert)
     else:
         mp3_bytes, duration_sec = synthesize_podcast_mp3(turns, duo)
+    del jingle_pcm, midroll_insert
     return turns, mp3_bytes, duration_sec, jingle_applied
 
 
@@ -1885,7 +2045,7 @@ def _serve_or_store_podcast(
     intro_turn_builder=None,
     midroll_jingle: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Shared local Render disk cache + permanent Cloudinary CDN cache + instant 2-turn intro stage."""
+    """Shared local Render disk/meta cache + permanent Cloudinary CDN cache + singleflight concurrency guard."""
     import base64
     import tempfile
     from app.utils.cloudinary_helper import (
@@ -1894,6 +2054,7 @@ def _serve_or_store_podcast(
         cloudinary_cached_audio_url,
     )
     from app.utils.audio_jingles import record_jingle_play
+    from app.utils.memory_guard import reclaim_memory
     from app.utils.ttl_cache import ttl_set
 
     extras = dict(extra_fields or {})
@@ -1909,26 +2070,34 @@ def _serve_or_store_podcast(
     meta_abs = local_abs + '.json'
     stream_url = f'/api/audio/stream/{cache_filename}'
 
-    # 1. Instant local disk cache hit on Render (sub-millisecond)
-    if os.path.isfile(local_abs) and os.path.getsize(local_abs) > 1000:
+    def _try_local_or_meta_hit() -> dict[str, Any] | None:
+        has_mp3 = os.path.isfile(local_abs) and os.path.getsize(local_abs) > 1000
         meta = {}
-        try:
-            if os.path.isfile(meta_abs):
+        if os.path.isfile(meta_abs):
+            try:
                 with open(meta_abs, 'r', encoding='utf-8') as mf:
                     meta = json.load(mf) or {}
-        except Exception:
-            meta = {}
+            except Exception:
+                meta = {}
+        cloud_ptr = (meta.get('cloud_url') or '').strip()
+        if not has_mp3 and not cloud_ptr.startswith('http'):
+            return None
         cached_dur = float(meta.get('duration_seconds') or 0)
         cached_intro_dur = float(meta.get('intro_duration_seconds') or 0)
         levels = meta.get('waveform') or []
-        audio_url = meta.get('cloud_url') or stream_url
-        if cached_dur <= 1.0 or not levels:
+        audio_url = cloud_ptr if cloud_ptr.startswith('http') else stream_url
+        if (cached_dur <= 1.0 or not levels) and has_mp3:
             with open(local_abs, 'rb') as media:
                 cached_dur, levels = _audio_profile(media.read(), os.path.getsize(local_abs) / 6000.0, seed_hint=public_id)
+        if not levels:
+            levels = _synthetic_waveform(public_id)
+        if cached_dur <= 1.0:
+            cached_dur = float(est_seconds)
+        hit_extras = dict(extras)
         if midroll_jingle:
             if meta.get('jingle_start_seconds'):
-                extras['jingle_start_seconds'] = meta.get('jingle_start_seconds')
-                extras['jingle_end_seconds'] = meta.get('jingle_end_seconds')
+                hit_extras['jingle_start_seconds'] = meta.get('jingle_start_seconds')
+                hit_extras['jingle_end_seconds'] = meta.get('jingle_end_seconds')
             if not cache_only:
                 record_jingle_play(midroll_jingle.get('id'))
         return {
@@ -1944,11 +2113,15 @@ def _serve_or_store_podcast(
             'mode': mode_label,
             'cached': True,
             'storage': 'cloudinary' if audio_url.startswith('http') else 'local',
-            **extras,
+            **hit_extras,
         }
 
+    # 1. Instant local disk/meta cache hit on Render (sub-millisecond, 0 MB RAM)
+    hit = _try_local_or_meta_hit()
+    if hit is not None:
+        return hit
+
     # 2. Permanent Cloudinary CDN hit (survives Render restarts/redeploys!)
-    # On intro_only requests, only use already-known positive TTL cache hits so playback never stalls on remote 404 HEAD.
     cloud_candidate = None
     if is_cloudinary_configured():
         cloud_candidate = cloudinary_cached_audio_url(public_id, folder='alendtrend_audio')
@@ -1978,29 +2151,144 @@ def _serve_or_store_podcast(
     if intro_only and intro_turn_builder is not None:
         return _build_inline_intro_payload(intro_turn_builder(), duo, mode_label, est_seconds, extras)
 
-    # 3. Synthesize full Maya & Andrew two-host podcast MP3 (with optional mid-roll sponsor jingle!)
-    turns, mp3_bytes, duration_sec, jingle_applied = _synthesize_with_optional_jingle(
-        turns_builder, duo, midroll_jingle, site_name=site_name, seed_key=object_key
-    )
-    j_span = turns[0].get('_jingle_span') if (turns and isinstance(turns[0], dict)) else None
-    if jingle_applied and midroll_jingle:
-        if j_span:
-            extras['jingle_start_seconds'] = j_span[0]
-            extras['jingle_end_seconds'] = j_span[1]
-        record_jingle_play(midroll_jingle.get('id'))
-    elif midroll_jingle:
-        extras['has_jingle'] = False
+    # 3. Singleflight deduplication: if another thread is already synthesizing this exact object_key, wait and share it!
+    wait_ev = None
+    with _INFLIGHT_LOCK:
+        existing = _INFLIGHT_SYNTH.get(object_key)
+        if existing is not None:
+            wait_ev = existing[0]
+        else:
+            my_ev = _threading.Event()
+            _INFLIGHT_SYNTH[object_key] = (my_ev, None)
 
-    intro_dur = _extract_intro_duration(turns)
-    duration_sec, levels = _audio_profile(mp3_bytes, duration_sec, seed_hint=public_id)
+    if wait_ev is not None:
+        wait_ev.wait(timeout=45.0)
+        with _INFLIGHT_LOCK:
+            done_entry = _INFLIGHT_SYNTH.get(object_key)
+            shared_res = done_entry[1] if done_entry else None
+        if shared_res:
+            return dict(shared_res, cached=True)
+        hit_after = _try_local_or_meta_hit()
+        if hit_after is not None:
+            return hit_after
+        raise RuntimeError('Podcast generation timed out waiting for active render.')
 
-    # Never poison permanent Cloudinary/local cache under a jingle key if the jingle failed to blend!
-    if midroll_jingle and not jingle_applied:
-        b64 = base64.b64encode(mp3_bytes).decode('ascii')
-        return {
+    # 4. Global single-slot concurrency gate so two full syntheses NEVER overlap in 512 MiB RAM!
+    acquired = _FULL_SYNTH_SEM.acquire(timeout=25.0)
+    if not acquired:
+        with _INFLIGHT_LOCK:
+            ent = _INFLIGHT_SYNTH.pop(object_key, None)
+            if ent:
+                ent[0].set()
+        raise RuntimeError('Audio studio is busy rendering another broadcast. Please retry in a few seconds.')
+
+    result_payload: dict[str, Any] | None = None
+    try:
+        # Re-check cache after acquiring semaphore in case a previous call just populated it
+        hit_recheck = _try_local_or_meta_hit()
+        if hit_recheck is not None:
+            result_payload = hit_recheck
+            return hit_recheck
+
+        turns, mp3_bytes, duration_sec, jingle_applied = _synthesize_with_optional_jingle(
+            turns_builder, duo, midroll_jingle, site_name=site_name, seed_key=object_key
+        )
+        j_span = turns[0].get('_jingle_span') if (turns and isinstance(turns[0], dict)) else None
+        inpass_wave = turns[0].get('_waveform') if (turns and isinstance(turns[0], dict)) else None
+        if jingle_applied and midroll_jingle:
+            if j_span:
+                extras['jingle_start_seconds'] = j_span[0]
+                extras['jingle_end_seconds'] = j_span[1]
+            record_jingle_play(midroll_jingle.get('id'))
+        elif midroll_jingle:
+            extras['has_jingle'] = False
+
+        intro_dur = _extract_intro_duration(turns)
+        if isinstance(inpass_wave, list) and len(inpass_wave) == 96 and duration_sec > 1.0:
+            levels = inpass_wave
+        else:
+            duration_sec, levels = _audio_profile(mp3_bytes, duration_sec, seed_hint=public_id)
+
+        # Never poison permanent Cloudinary/local cache under a jingle key if the jingle failed to blend!
+        if midroll_jingle and not jingle_applied:
+            b64 = base64.b64encode(mp3_bytes).decode('ascii')
+            del mp3_bytes
+            result_payload = {
+                'ok': True,
+                'stage': 'full',
+                'audio_url': f'data:audio/mpeg;base64,{b64}',
+                'waveform': levels,
+                'duration_seconds': round(duration_sec, 1),
+                'intro_duration_seconds': round(intro_dur, 2),
+                'duration_label': format_duration(duration_sec),
+                'hosts': duo['hosts_label'],
+                'format': 'podcast',
+                'mode': mode_label,
+                'cached': False,
+                'storage': 'stream',
+                **extras,
+            }
+            return result_payload
+
+        # Persist to Cloudinary CDN FIRST; only retain local /tmp MP3 when Cloudinary is not configured/failed
+        final_url = stream_url
+        storage_kind = 'local'
+        mp3_len = len(mp3_bytes)
+        if is_cloudinary_configured():
+            try:
+                up = upload_bytes_to_cloudinary(
+                    mp3_bytes,
+                    folder='alendtrend_audio',
+                    public_id=public_id,
+                    resource_type='video',
+                    overwrite=True,
+                )
+                if up and up.get('url'):
+                    final_url = up['url']
+                    storage_kind = 'cloudinary'
+                    if cloud_candidate:
+                        ttl_set(f'cld_audio:{cloud_candidate}', mp3_len, 3600.0)
+                    ttl_set(f'cld_audio:{final_url}', mp3_len, 3600.0)
+            except Exception:
+                pass
+
+        if storage_kind == 'local':
+            try:
+                with tempfile.NamedTemporaryFile(dir=os.path.dirname(local_abs), delete=False) as fh:
+                    fh.write(mp3_bytes)
+                os.replace(fh.name, local_abs)
+            except Exception:
+                pass
+        else:
+            # Remove any stale local MP3 copy so /tmp stays at ~0 MB on Render!
+            try:
+                if os.path.isfile(local_abs):
+                    os.remove(local_abs)
+            except OSError:
+                pass
+
+        del mp3_bytes
+        _prune_local_audio_cache(max_files=6, max_meta=48)
+
+        try:
+            meta_payload = {
+                'duration_seconds': round(duration_sec, 2),
+                'intro_duration_seconds': round(intro_dur, 2),
+                'waveform': levels,
+                'cloud_url': final_url if final_url.startswith('http') else '',
+            }
+            if j_span:
+                meta_payload['jingle_start_seconds'] = j_span[0]
+                meta_payload['jingle_end_seconds'] = j_span[1]
+            with open(meta_abs, 'w', encoding='utf-8') as mf:
+                json.dump(meta_payload, mf)
+        except Exception:
+            pass
+
+        result_payload = {
             'ok': True,
             'stage': 'full',
-            'audio_url': f'data:audio/mpeg;base64,{b64}',
+            'audio_url': final_url,
             'waveform': levels,
             'duration_seconds': round(duration_sec, 1),
             'intro_duration_seconds': round(intro_dur, 2),
@@ -2009,70 +2297,19 @@ def _serve_or_store_podcast(
             'format': 'podcast',
             'mode': mode_label,
             'cached': False,
-            'storage': 'stream',
+            'storage': storage_kind,
             **extras,
         }
-
-    # Save locally atomically so Render serves Range requests immediately (bounded disk cap)
-    try:
-        with tempfile.NamedTemporaryFile(dir=os.path.dirname(local_abs), delete=False) as fh:
-            fh.write(mp3_bytes)
-        os.replace(fh.name, local_abs)
-        _prune_local_audio_cache(max_files=36)
-    except Exception:
-        pass
-
-    # Persist to Cloudinary CDN when configured
-    final_url = stream_url
-    storage_kind = 'local'
-    if is_cloudinary_configured():
-        try:
-            up = upload_bytes_to_cloudinary(
-                mp3_bytes,
-                folder='alendtrend_audio',
-                public_id=public_id,
-                resource_type='video',
-                overwrite=True,
-            )
-            if up and up.get('url'):
-                final_url = up['url']
-                storage_kind = 'cloudinary'
-                if cloud_candidate:
-                    ttl_set(f'cld_audio:{cloud_candidate}', len(mp3_bytes), 3600.0)
-                ttl_set(f'cld_audio:{final_url}', len(mp3_bytes), 3600.0)
-        except Exception:
-            pass
-
-    try:
-        meta_payload = {
-            'duration_seconds': round(duration_sec, 2),
-            'intro_duration_seconds': round(intro_dur, 2),
-            'waveform': levels,
-            'cloud_url': final_url if final_url.startswith('http') else '',
-        }
-        if j_span:
-            meta_payload['jingle_start_seconds'] = j_span[0]
-            meta_payload['jingle_end_seconds'] = j_span[1]
-        with open(meta_abs, 'w', encoding='utf-8') as mf:
-            json.dump(meta_payload, mf)
-    except Exception:
-        pass
-
-    return {
-        'ok': True,
-        'stage': 'full',
-        'audio_url': final_url,
-        'waveform': levels,
-        'duration_seconds': round(duration_sec, 1),
-        'intro_duration_seconds': round(intro_dur, 2),
-        'duration_label': format_duration(duration_sec),
-        'hosts': duo['hosts_label'],
-        'format': 'podcast',
-        'mode': mode_label,
-        'cached': False,
-        'storage': storage_kind,
-        **extras,
-    }
+        return result_payload
+    finally:
+        with _INFLIGHT_LOCK:
+            ent = _INFLIGHT_SYNTH.get(object_key)
+            if ent is not None:
+                _INFLIGHT_SYNTH[object_key] = (ent[0], result_payload)
+                ent[0].set()
+                _INFLIGHT_SYNTH.pop(object_key, None)
+        _FULL_SYNTH_SEM.release()
+        reclaim_memory(aggressive=False, min_interval=0.5)
 
 
 def get_or_generate_article_audio(

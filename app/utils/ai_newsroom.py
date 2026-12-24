@@ -4245,7 +4245,7 @@ def scout_live_headlines(region: str = "balanced", limit: int = 24) -> dict:
             return []
 
     raw_items = []
-    with ThreadPoolExecutor(max_workers=10) as ex:
+    with ThreadPoolExecutor(max_workers=4) as ex:
         for batch in ex.map(_scan_one, ordered):
             raw_items.extend(batch)
 
@@ -4609,7 +4609,7 @@ def discover_batch_candidates(
 
     raw_items = []
     fetched_ids = []
-    with ThreadPoolExecutor(max_workers=min(12, max(1, len(src_snapshots)))) as ex:
+    with ThreadPoolExecutor(max_workers=min(4, max(1, len(src_snapshots)))) as ex:
         for sid, batch in ex.map(_scan_one, src_snapshots):
             if batch:
                 fetched_ids.append(sid)
@@ -4972,7 +4972,7 @@ def process_batch_job_step(job_id: int, concurrency: int = 2) -> dict:
     prepared_results = []
     prep_errors = []
 
-    with ThreadPoolExecutor(max_workers=len(batch_items)) as ex:
+    with ThreadPoolExecutor(max_workers=min(2, max(1, len(batch_items)))) as ex:
         fut_map = {
             ex.submit(
                 _prepare_story_payload,
@@ -5340,10 +5340,13 @@ def launch_background_batch_thread(flask_app, job_id: int) -> bool:
 
     def _runner():
         from app.extensions import db
+        from app.utils.memory_guard import reclaim_memory
         try:
             with flask_app.app_context():
                 for _ in range(30):
                     res = process_batch_job_step(job_id, concurrency=2)
+                    db.session.remove()
+                    reclaim_memory(aggressive=False, min_interval=0.5)
                     if res.get("done") or not res.get("ok"):
                         break
                     time.sleep(0.25)
@@ -5364,6 +5367,7 @@ def launch_background_batch_thread(flask_app, job_id: int) -> bool:
                     db.session.remove()
             except Exception:
                 pass
+            reclaim_memory(aggressive=False, min_interval=0.0)
             with _ACTIVE_BATCH_LOCK:
                 _ACTIVE_BATCH_THREADS.pop(job_id, None)
 

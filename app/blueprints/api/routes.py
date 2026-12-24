@@ -346,11 +346,67 @@ def audio_briefing_feed():
     })
 
 
+import re as _re
+import threading as _threading
+import time as _time
+from collections import deque as _deque
+
+_AUDIO_BOT_UA_RE = _re.compile(
+    r'(?:bot\b|spider|crawl|slurp|scraper|baiduspider|amazonbot|bytespider|gptbot|'
+    r'oai-searchbot|claudebot|exasearchbot|facebookexternalhit|twitterbot|whatsapp|'
+    r'telegrambot|linkedinbot|uptimerobot|cron-job|bingpreview|lighthouse|'
+    r'headlesschrome|phantomjs|scrapy|semrush|ahrefs|mj12bot|yandex|petalbot|'
+    r'applebot|duckduckbot|googleother|google-inspectiontool)',
+    _re.IGNORECASE,
+)
+_SYNTH_RATE_LOCK = _threading.Lock()
+_SYNTH_RATE_WINDOW: dict[str, _deque] = {}
+
+
+def _is_automated_audio_client() -> bool:
+    """Return True if this request is a background prefetch or automated crawler/bot."""
+    if request.headers.get('X-Audio-Prefetch') == '1':
+        return True
+    ua = (request.headers.get('User-Agent') or '').strip()
+    if ua and _AUDIO_BOT_UA_RE.search(ua):
+        return True
+    return False
+
+
+def _allow_uncached_synthesis_for_ip(limit: int = 12, window_sec: float = 300.0) -> bool:
+    """Per-IP sliding window guard on uncached synthesis so scrapers cannot flood Render RAM."""
+    from flask import current_app
+    if current_app.config.get('TESTING'):
+        return True
+    ip = (request.headers.get('X-Forwarded-For') or request.remote_addr or 'unknown').split(',')[0].strip()
+    now = _time.monotonic()
+    cutoff = now - window_sec
+    with _SYNTH_RATE_LOCK:
+        # Keep tracking table tiny (max 256 IPs)
+        if len(_SYNTH_RATE_WINDOW) > 256:
+            stale = [k for k, dq in _SYNTH_RATE_WINDOW.items() if not dq or dq[-1] < cutoff]
+            for k in stale:
+                _SYNTH_RATE_WINDOW.pop(k, None)
+            while len(_SYNTH_RATE_WINDOW) > 256:
+                _SYNTH_RATE_WINDOW.pop(next(iter(_SYNTH_RATE_WINDOW)))
+        dq = _SYNTH_RATE_WINDOW.get(ip)
+        if dq is None:
+            dq = _deque()
+            _SYNTH_RATE_WINDOW[ip] = dq
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if len(dq) >= limit:
+            return False
+        dq.append(now)
+        return True
+
+
 @api_bp.route('/audio/article/<slug>')
 def audio_article(slug):
     """Synthesize or serve cached two-host Maya & Andrew podcast for an individual story."""
     from app.models.setting import SiteSetting
     from app.utils.audio_narrator import get_or_generate_article_audio
+    from app.utils.memory_guard import check_memory_headroom
 
     if SiteSetting.get_all().get('enable_audio_briefing', '1') != '1':
         return jsonify({'ok': False, 'error': 'Audio narration is currently disabled.'}), 404
@@ -363,10 +419,41 @@ def audio_article(slug):
         request.args.get('cached') == '1'
         or request.args.get('cache_only') in ('1', 'true', 'yes')
     )
+    if not cache_only and _is_automated_audio_client():
+        cache_only = True
     intro_only = (not cache_only) and (
         request.args.get('stage') == 'intro'
         or request.args.get('intro_only') in ('1', 'true', 'yes')
     )
+
+    # First try an instant cache hit before enforcing rate/memory guards
+    if not cache_only and not intro_only:
+        if not check_memory_headroom(max_rss_mb=350.0):
+            cached_hit = get_or_generate_article_audio(article, mode=mode, cache_only=True)
+            if cached_hit.get('ok'):
+                cached_hit.update({
+                    'slug': article.slug,
+                    'title': article.display_title,
+                    'category': article.category.name if article.category else 'News',
+                    'image': article.featured_image or '',
+                })
+                return jsonify(cached_hit), 200
+            resp = jsonify({'ok': False, 'error': 'Audio studio is busy right now. Please tap play again shortly.'})
+            resp.headers['Retry-After'] = '15'
+            return resp, 503
+        if not _allow_uncached_synthesis_for_ip():
+            cached_hit = get_or_generate_article_audio(article, mode=mode, cache_only=True)
+            if cached_hit.get('ok'):
+                cached_hit.update({
+                    'slug': article.slug,
+                    'title': article.display_title,
+                    'category': article.category.name if article.category else 'News',
+                    'image': article.featured_image or '',
+                })
+                return jsonify(cached_hit), 200
+            resp = jsonify({'ok': False, 'error': 'Please wait a moment before generating another new podcast.'})
+            resp.headers['Retry-After'] = '30'
+            return resp, 429
 
     try:
         res = get_or_generate_article_audio(
@@ -399,6 +486,7 @@ def audio_roundup():
     """Synthesize or serve cached multi-story Daily Newsroom Podcast roundup."""
     from app.models.setting import SiteSetting
     from app.utils.audio_narrator import get_or_generate_daily_roundup_audio
+    from app.utils.memory_guard import check_memory_headroom
 
     if SiteSetting.get_all().get('enable_audio_briefing', '1') != '1':
         return jsonify({'ok': False, 'error': 'Audio podcasts are currently disabled.'}), 404
@@ -408,6 +496,8 @@ def audio_roundup():
         request.args.get('cached') == '1'
         or request.args.get('cache_only') in ('1', 'true', 'yes')
     )
+    if not cache_only and _is_automated_audio_client():
+        cache_only = True
     intro_only = (not cache_only) and (
         request.args.get('stage') == 'intro'
         or request.args.get('intro_only') in ('1', 'true', 'yes')
@@ -424,6 +514,22 @@ def audio_roundup():
     stories = q.order_by(Article.published_at.desc(), Article.id.desc()).limit(5).all()
     if not stories:
         return jsonify({'ok': False, 'error': 'No published stories available for podcast roundup.'}), 404
+
+    if not cache_only and not intro_only:
+        if not check_memory_headroom(max_rss_mb=350.0):
+            cached_hit = get_or_generate_daily_roundup_audio(stories, desk_slug=desk, desk_name=desk_name, cache_only=True)
+            if cached_hit.get('ok'):
+                return jsonify(cached_hit), 200
+            resp = jsonify({'ok': False, 'error': 'Audio studio is busy right now. Please tap play again shortly.'})
+            resp.headers['Retry-After'] = '15'
+            return resp, 503
+        if not _allow_uncached_synthesis_for_ip():
+            cached_hit = get_or_generate_daily_roundup_audio(stories, desk_slug=desk, desk_name=desk_name, cache_only=True)
+            if cached_hit.get('ok'):
+                return jsonify(cached_hit), 200
+            resp = jsonify({'ok': False, 'error': 'Please wait a moment before generating another daily roundup.'})
+            resp.headers['Retry-After'] = '30'
+            return resp, 429
 
     try:
         res = get_or_generate_daily_roundup_audio(

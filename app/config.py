@@ -15,8 +15,8 @@ class Config:
         {
             'pool_pre_ping': True,
             'pool_recycle': 240,
-            'pool_size': 3,
-            'max_overflow': 3,
+            'pool_size': 2,
+            'max_overflow': 2,
             'pool_timeout': 15,
         }
         if _is_pg
@@ -38,9 +38,10 @@ class Config:
     GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
     GOOGLE_CLIENT_SECRET = os.getenv('GOOGLE_CLIENT_SECRET', '')
     
-    # Cache
+    # Cache (bounded SimpleCache so RAM stays flat on Render 512 MiB)
     CACHE_TYPE = 'SimpleCache'  # No Redis on free Render
     CACHE_DEFAULT_TIMEOUT = 300
+    CACHE_THRESHOLD = 128
     
     # Upload — not needed locally when using Cloudinary, but keep for fallback
     UPLOAD_FOLDER = os.path.join(os.path.dirname(basedir), 'uploads')
