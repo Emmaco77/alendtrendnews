@@ -24,9 +24,10 @@
         <div class="dash-panel animate-fade-in animate-delay-1">
             <div class="dash-panel-body">
                 <form method="GET" class="dash-filter-form">
+                    <input type="hidden" name="status" value="{{ current_status }}">
                     <div class="dash-search-wrap">
                         <svg class="dash-search-icon-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                        <input type="text" name="search" placeholder="Search articles..." value="{{ current_search }}" class="dash-search-input">
+                        <input type="text" name="search" aria-label="Search stories" placeholder="Search articles..." value="{{ current_search }}" class="dash-search-input">
                     </div>
                     <div class="dash-chips">
                         <a href="{{ url_for('admin.articles', search=current_search, category=current_category, author=current_author) }}" class="dash-chip {% if not current_status %}dash-chip-active{% endif %}">All</a>
@@ -35,14 +36,14 @@
                         <a href="{{ url_for('admin.articles', status='review', search=current_search, category=current_category, author=current_author) }}" class="dash-chip {% if current_status == 'review' %}dash-chip-active{% endif %}">Review</a>
                     </div>
                     <div class="dash-select-row">
-                        <select name="category" onchange="this.form.submit()" class="dash-select">
+                        <select name="category" aria-label="Category" onchange="this.form.submit()" class="dash-select">
                             <option value="">All Categories</option>
                             {% for cat in categories %}
                             <option value="{{ cat.id }}" {% if current_category == cat.id %}selected{% endif %}>{{ cat.name }}</option>
                             {% endfor %}
                         </select>
                         {% if current_user.role in ('admin', 'editor') and authors %}
-                        <select name="author" onchange="this.form.submit()" class="dash-select">
+                        <select name="author" aria-label="Author" onchange="this.form.submit()" class="dash-select">
                             <option value="">All Authors</option>
                             {% for author in authors %}
                             <option value="{{ author.id }}" {% if current_author == author.id %}selected{% endif %}>{{ author.name }}</option>
@@ -85,7 +86,7 @@
                     {% for article in articles.items %}
                     <div class="dash-article-item">
                         <label class="dash-checkbox-wrap">
-                            <input type="checkbox" name="article_ids" value="{{ article.id }}" class="dash-checkbox bulk-checkbox" onchange="updateBulkBar()">
+                            <input type="checkbox" name="article_ids" value="{{ article.id }}" aria-label="Select {{ article.title }}" class="dash-checkbox bulk-checkbox" onchange="updateBulkBar()">
                             <span class="dash-checkbox-visual">
                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                             </span>
@@ -130,14 +131,12 @@
                             </a>
                             {% endif %}
                             {% if current_user.can_publish(article) and article.status != 'published' %}
-                            <form method="POST" action="{{ url_for('admin.publish', article_id=article.id) }}" style="display:inline">
-                                <button type="submit" class="dash-icon-btn dash-icon-btn-green" title="Publish">
+                                <button type="submit" formaction="{{ url_for('admin.publish', article_id=article.id) }}" class="dash-icon-btn dash-icon-btn-green" title="Publish">
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12 10 17 19 8"/></svg>
                                 </button>
-                            </form>
                             {% endif %}
                             {% if current_user.can_delete(article) %}
-                            <button type="button" onclick="deleteArticle({{ article.id }}, '{{ article.title|e }}')" class="dash-icon-btn dash-icon-btn-red" title="Delete">
+                            <button type="button" data-title="{{ article.title }}" onclick="deleteArticle({{ article.id }}, this.dataset.title)" class="dash-icon-btn dash-icon-btn-red" title="Delete">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
                             </button>
                             {% endif %}

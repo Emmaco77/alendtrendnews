@@ -32,10 +32,11 @@ def login():
             db.session.commit()
             
             next_page = request.args.get('next')
-            if next_page:
+            if (next_page and next_page.startswith('/') and not next_page.startswith('//')
+                    and chr(92) not in next_page and not any(ord(c) < 32 for c in next_page)):
                 return redirect(next_page)
             
-            if user.role in ('admin', 'editor', 'author'):
+            if user.role in ('admin', 'editor', 'author', 'reporter'):
                 return redirect(url_for('admin.dashboard'))
             return redirect(url_for('main.index'))
         

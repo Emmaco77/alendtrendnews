@@ -94,7 +94,7 @@ class Article(db.Model):
     def _generate_unique_slug(self, title):
         """Generate a unique slug, appending number if needed."""
         from slugify import slugify as _slugify
-        base_slug = _slugify(title, max_length=200)
+        base_slug = _slugify(title, max_length=200) or 'story'
         slug = base_slug
         # Check including current article (for edits)
         counter = 1

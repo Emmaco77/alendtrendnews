@@ -4,12 +4,13 @@
 
 {% block content %}
 
+<h1 class="visually-hidden">{{ site_name }} – Latest news</h1>
 <div class="page-bg">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         <!-- HERO SECTION — Rotating Headlines -->
 {% if hero_articles %}
-<section class="hero-section">
+<section class="hero-section" aria-label="Top stories">
     <div class="hero-container" id="hero-container">
         {% for article in hero_articles %}
         <a href="{{ url_for('main.article', slug=article.slug) }}" 
@@ -20,7 +21,7 @@
             <div class="hero-image-wrapper">
                 <img src="{{ article.featured_image }}" 
                      alt="{{ article.featured_image_alt or article.title }}" 
-                     class="hero-image hero-image-zoom">
+                     {% if loop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %} class="hero-image">
                 <div class="hero-gradient"></div>
             </div>
             {% else %}
@@ -33,7 +34,7 @@
                 {% if article.category %}
                 <span class="hero-category">{{ article.category.name }}</span>
                 {% endif %}
-                <h1 class="hero-headline">{{ article.title }}</h1>
+                <h2 class="hero-headline">{{ article.title }}</h2>
                 <p class="hero-subtitle">{{ article.get_excerpt(160) | safe }}</p>
                 <div class="hero-meta">
                     <div class="hero-author-avatar">
@@ -60,9 +61,9 @@
         {% for article in hero_articles %}
         <button class="hero-dot {% if loop.first %}active{% endif %}" 
                 data-index="{{ loop.index0 }}"
-                onclick="goToHeroSlide({{ loop.index0 }})"
-                aria-label="Slide {{ loop.index }}"></button>
+                aria-label="Top story {{ loop.index }}"></button>
         {% endfor %}
+        <button id="hero-play" aria-label="Pause top stories" hidden></button>
     </div>
     {% endif %}
 </section>
@@ -303,64 +304,4 @@
 
     </div>
 </div>
-<script>
-(function() {
-    const heroContainer = document.getElementById('hero-container');
-    if (!heroContainer) return;
-    
-    const slides = heroContainer.querySelectorAll('.hero-slide');
-    const dots = document.querySelectorAll('.hero-dot');
-    const totalSlides = slides.length;
-    
-    if (totalSlides <= 1) return;
-    
-    let currentHeroIndex = 0;
-    let heroTimer = null;
-    let heroPaused = false;
-    
-    function updateDots(index) {
-        dots.forEach((dot, i) => {
-            dot.classList.toggle('active', i === index);
-        });
-    }
-    
-    function goToHeroSlide(index) {
-        slides[currentHeroIndex].classList.remove('active');
-        currentHeroIndex = index;
-        slides[currentHeroIndex].classList.add('active');
-        updateDots(currentHeroIndex);
-    }
-    
-    function nextHeroSlide() {
-        if (heroPaused) return;
-        const next = (currentHeroIndex + 1) % totalSlides;
-        goToHeroSlide(next);
-    }
-    
-    function startHeroRotation() {
-        stopHeroRotation();
-        heroTimer = setInterval(nextHeroSlide, 5000);
-    }
-    
-    function stopHeroRotation() {
-        if (heroTimer) {
-            clearInterval(heroTimer);
-            heroTimer = null;
-        }
-    }
-    
-    // Pause on hover
-    heroContainer.addEventListener('mouseenter', () => { heroPaused = true; });
-    heroContainer.addEventListener('mouseleave', () => { heroPaused = false; });
-    
-    // Click dots
-    window.goToHeroSlide = function(index) {
-        stopHeroRotation();
-        goToHeroSlide(index);
-        startHeroRotation();
-    };
-    
-    startHeroRotation();
-})();
-</script>
 {% endblock %}

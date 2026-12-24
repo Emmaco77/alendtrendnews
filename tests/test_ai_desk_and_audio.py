@@ -245,3 +245,74 @@ def test_ai_desk_advert_video_blocker_is_active():
         verify_playable=False,
     )
     assert vid_url == ''
+
+
+def test_public_metadata_and_sitemap(app):
+    from xml.etree import ElementTree
+    import json
+    import re
+
+    client = app.test_client()
+    article_url = '/article/cbn-digital-payment-infrastructure-nigeria'
+    for path in ('/', article_url, '/category/business', '/author/1', '/audio', '/about-us'):
+        res = client.get(path)
+        assert res.status_code == 200
+        html = res.get_data(as_text=True)
+        assert html.count('<title>') == html.count('rel="canonical"') == 1
+        assert 'name="description"' in html
+        assert 'property="og:image"' in html
+        for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S):
+            assert json.loads(block)['@context'] == 'https://schema.org'
+    assert client.get('/category/business?page=-1').status_code == 404
+    assert client.get('/author/1?page=99').status_code == 404
+    assert b'noindex' in client.get('/search?q=bank').data
+    xml = ElementTree.fromstring(client.get('/sitemap.xml').data)
+    locations = [el.text for el in xml.findall('.//{*}loc')]
+    for path in (article_url, '/about-us', '/contact', '/audio', '/author/1'):
+        assert any(location.endswith(path) for location in locations)
+
+
+def test_reader_access_and_login_destination(app):
+    client = app.test_client()
+    login = client.post('/auth/login?next=//example.org', data={
+        'email': 'reader@alendtrendnews.com', 'password': 'ReaderPass123!',
+    })
+    assert login.location == '/'
+    for path in ('/admin/dashboard', '/admin/articles', '/admin/articles/new', '/admin/media'):
+        assert client.get(path).status_code == 403
+    assert client.get('/account/my-account').status_code == 200
+
+
+def test_newsroom_navigation_and_draft_saves(app):
+    from app.models.article import Article
+    from app.extensions import db
+
+    client = app.test_client()
+    _login(client, 'admin@alendtrendnews.com', 'AdminPass123!')
+    for page in ('dashboard', 'articles', 'articles/new', 'articles/1/edit', 'media',
+                 'comments', 'ads', 'categories', 'users', 'ai-newsroom', 'podcasts'):
+        response = client.get('/admin/' + page)
+        assert response.status_code == 200, page
+        assert b'aria-label="Newsroom"' in response.data
+        assert b'noindex' in response.data
+        assert b'bauval.org' not in response.data
+    data = {'title': "Editor's briefing", 'is_breaking': 'on', 'content_json': '[]'}
+    first = client.post('/admin/articles/new', data=data)
+    second = client.post('/admin/articles/new', data=data)
+    assert first.status_code == second.status_code == 302
+    assert first.location != second.location
+    with app.app_context():
+        story = Article.query.filter_by(title=data['title']).order_by(Article.id).first()
+        end = story.breaking_until
+        story.publish_at = datetime(2030, 1, 1)
+        db.session.commit()
+    update = {**data, 'action': 'autosave', 'title': 'Edited draft'}
+    assert client.post(first.location, data=update).json == {'saved': True}
+    assert client.post(first.location, data={**update, 'title': ''}).status_code == 400
+    with app.app_context():
+        story = Article.query.filter_by(title='Edited draft').one()
+        assert story.publish_at.year == 2030
+        assert story.breaking_until == end
+        assert story.status == 'draft'
+    assert client.post('/admin/articles/1/edit', data=update).status_code == 409
+    assert b'Central Bank' in client.get('/article/cbn-digital-payment-infrastructure-nigeria').data

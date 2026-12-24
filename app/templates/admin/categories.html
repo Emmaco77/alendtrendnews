@@ -53,10 +53,10 @@
                             <td>{{ cat.articles.filter_by(status='published').count() }}</td>
                             <td>
                                 <div class="admin-row-actions">
-                                    <button onclick="editCategory({{ cat.id }}, '{{ cat.name }}', '{{ cat.slug }}', '{{ cat.description or '' }}', '{{ cat.color }}', {{ cat.sort_order }}, {{ 'true' if cat.is_active else 'false' }})" class="admin-action-btn" title="Edit">
+                                    <button data-category="{{ [cat.id, cat.name, cat.slug, cat.description or '', cat.color, cat.sort_order, cat.is_active]|tojson|forceescape }}" onclick="editCategory(...JSON.parse(this.dataset.category))" class="admin-action-btn" title="Edit">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                                     </button>
-                                    <button onclick="confirmAction('{{ url_for('admin.delete_category', category_id=cat.id) }}', 'Delete category &quot;{{ cat.name }}&quot;?')" class="admin-action-btn admin-action-delete" title="Delete">
+                                    <button data-name="{{ cat.name }}" onclick="confirmAction('{{ url_for('admin.delete_category', category_id=cat.id) }}', 'Delete category &quot;' + this.dataset.name + '&quot;?')" class="admin-action-btn admin-action-delete" title="Delete">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
                                     </button>
                                 </div>
