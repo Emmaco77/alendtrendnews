@@ -1163,3 +1163,7 @@ def ai_source_delete(source_id):
         return jsonify({'ok': True, 'id': source_id})
     flash(f'Removed source "{name}".', 'info')
     return redirect(url_for('admin.ai_newsroom'))
+
+
+from app.blueprints.admin.podcast_routes import register_podcast_routes as _register_podcast_routes
+_register_podcast_routes(admin_bp)

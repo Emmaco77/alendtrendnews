@@ -106,3 +106,31 @@ def delete_from_cloudinary(public_id):
         return True
     except Exception:
         return False
+
+
+def create_cloudinary_upload_signature(folder: str = 'alendtrend_podcasts', resource_type: str = 'video') -> dict | None:
+    """Create a signed Cloudinary direct-upload payload for large audio/video podcasts from the browser."""
+    if not is_cloudinary_configured():
+        return None
+    import time
+    import cloudinary.utils
+
+    init_cloudinary()
+    ts = int(time.time())
+    params = {
+        'folder': folder,
+        'timestamp': ts,
+    }
+    signature = cloudinary.utils.api_sign_request(params, current_app.config['CLOUDINARY_API_SECRET'])
+    cloud_name = current_app.config['CLOUDINARY_CLOUD_NAME'].strip()
+    rtype = 'image' if resource_type == 'image' else 'video'
+    return {
+        'provider': 'cloudinary',
+        'upload_url': f'https://api.cloudinary.com/v1_1/{cloud_name}/{rtype}/upload',
+        'api_key': current_app.config['CLOUDINARY_API_KEY'].strip(),
+        'cloud_name': cloud_name,
+        'folder': folder,
+        'timestamp': ts,
+        'signature': signature,
+        'resource_type': rtype,
+    }

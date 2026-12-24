@@ -16,6 +16,7 @@
             <h1 class="nr-page-title">Desk AI Newsroom</h1>
         </div>
         <div class="nr-desk-topbar-right">
+            <a href="{{ url_for('admin.podcasts_studio') }}" class="nr-btn nr-btn--sm">Podcasts &amp; Jingles</a>
             <form method="POST" action="{{ url_for('admin.ai_newsroom_recurate') }}" style="display:inline;" data-async-zones="ai-kpis,ai-logs-tab-label,ai-logs-pane">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="nr-btn nr-btn--sm" data-busy-text="Curating...">

@@ -11,6 +11,7 @@ DEFAULT_SETTINGS = {
 
     # Audio Podcast Controls
     'enable_audio_briefing': '1',
+    'enable_audio_jingles': '1',
     'podcast_male_voice': 'en-US-AndrewMultilingualNeural',
 
     # Automated AI News Desk (NVIDIA NIM + Global & Nigerian Sources)

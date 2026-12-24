@@ -1338,6 +1338,7 @@ def _master_podcast_stereo_mp3(
     turns: list[dict[str, str]],
     intro_boundary_idx: int,
     backchannels: dict[str, bytes] | None = None,
+    midroll_insert: dict[str, Any] | None = None,
 ) -> tuple[bytes, float, float] | None:
     """
     Podcast v13 Broadcast Studio Mastering Pipeline (pure C via miniaudio + audioop + lameenc):
@@ -1348,8 +1349,9 @@ def _master_podcast_stereo_mp3(
          solemn/reflective beats.
       4. Subtle -10 dB live co-host studio back-channeling ('Mm-hmm', 'Right') tucked into natural
          mid-turn breath valleys on longer turns (Turns 3+ only so Turns 1–2 match ?stage=intro).
-      5. Continuous whisper-quiet (-54 dBFS) warm pink studio room tone + smooth broadcast fade-in/out.
-      6. Crisp 64kbps joint-stereo 24kHz LAME MP3 encoding.
+      5. Optional seamless mid-roll sponsor jingle insertion (break chime -> stereo jingle -> return chime).
+      6. Continuous whisper-quiet (-54 dBFS) warm pink studio room tone + smooth broadcast fade-in/out.
+      7. Crisp 64kbps joint-stereo 24kHz LAME MP3 encoding.
     Returns `(mp3_bytes, total_duration_sec, intro_end_sec)` or `None` if unavailable.
     """
     try:
@@ -1393,6 +1395,10 @@ def _master_podcast_stereo_mp3(
             except Exception:
                 continue
 
+    midroll_after = midroll_insert.get('after_idx') if isinstance(midroll_insert, dict) else None
+    midroll_pcm = midroll_insert.get('pcm') if isinstance(midroll_insert, dict) else b''
+    midroll_done = False
+
     stereo_out = bytearray()
     intro_end_sec = 0.0
     bc_budget = 2
@@ -1401,9 +1407,11 @@ def _master_podcast_stereo_mp3(
         # Maya seated slightly left-of-center, Liam slightly right-of-center across studio desk
         pan_l, pan_r = (0.96, 0.77) if spk != 'B' else (0.77, 0.96)
         turn_st = bytearray(audioop.tostereo(mono, 2, pan_l, pan_r))
+        turn_meta = turns[orig_idx] if orig_idx < len(turns) and isinstance(turns[orig_idx], dict) else {}
+        is_jingle_turn = bool(turn_meta.get('_jingle_lead_in') or turn_meta.get('_jingle_return'))
 
         # Subtle live co-host back-channel tucked into natural mid-turn breath pause (Turn 3+ only!)
-        if orig_idx >= 2 and bc_budget > 0 and bc_stereo:
+        if orig_idx >= 2 and not is_jingle_turn and bc_budget > 0 and bc_stereo:
             slot_mono = _find_natural_breath_slot(mono, audioop)
             if slot_mono is not None:
                 listener = 'B' if spk != 'B' else 'A'
@@ -1419,12 +1427,17 @@ def _master_podcast_stereo_mp3(
 
         turn_st_bytes = bytes(turn_st)
         is_post_intro_start = (intro_boundary_idx >= 0 and orig_idx == intro_boundary_idx + 1)
+        just_returned_from_jingle = bool(turn_meta.get('_jingle_return'))
         if pos == 0:
+            stereo_out.extend(turn_st_bytes)
+        elif just_returned_from_jingle and midroll_done:
+            # Clean broadcast breath after the welcome-back chime
+            stereo_out.extend(bytes(int(_STUDIO_SR * 0.19) * 4))
             stereo_out.extend(turn_st_bytes)
         else:
             prev_txt = mono_turns[pos - 1][2]
             prev_solemn = bool(_SIGH_REFLECTIVE_RE.search(prev_txt))
-            next_snappy = (not is_post_intro_start) and bool(len(txt.split()) <= 12 or _SNAPPY_OVERLAP_RE.search(txt))
+            next_snappy = (not is_post_intro_start) and (not is_jingle_turn) and bool(len(txt.split()) <= 12 or _SNAPPY_OVERLAP_RE.search(txt))
             jitter_seed = _story_seed_int(f"gap:{orig_idx}:{txt[:24]}")
 
             if prev_solemn:
@@ -1459,6 +1472,17 @@ def _master_podcast_stereo_mp3(
                     intro_end_sec = round(len(stereo_out) / float(_STUDIO_SR * 4), 3)
                 stereo_out.extend(turn_st_bytes)
 
+        # Seamless mid-roll sponsor jingle right after the presenter's break-in handoff turn
+        if midroll_pcm and midroll_after is not None and orig_idx == midroll_after and not midroll_done:
+            from app.utils.audio_jingles import synthesize_broadcast_chime_pcm
+            stereo_out.extend(bytes(int(_STUDIO_SR * 0.21) * 4))
+            stereo_out.extend(synthesize_broadcast_chime_pcm(ascending=True))
+            stereo_out.extend(bytes(int(_STUDIO_SR * 0.11) * 4))
+            stereo_out.extend(midroll_pcm)
+            stereo_out.extend(bytes(int(_STUDIO_SR * 0.13) * 4))
+            stereo_out.extend(synthesize_broadcast_chime_pcm(ascending=False))
+            midroll_done = True
+
         if orig_idx == intro_boundary_idx and intro_end_sec <= 0.0:
             # Sample-accurate end of Turn 2 (updated to exact Turn 3 start above when Turn 3 exists)
             intro_end_sec = round(len(stereo_out) / float(_STUDIO_SR * 4), 3)
@@ -1481,11 +1505,16 @@ def _master_podcast_stereo_mp3(
     return mp3_bytes, total_dur, intro_end_sec
 
 
-async def _synthesize_podcast_async(turns: list[dict[str, str]], duo: dict[str, Any]) -> tuple[bytes, float]:
+async def _synthesize_podcast_async(
+    turns: list[dict[str, str]],
+    duo: dict[str, Any],
+    midroll_insert: dict[str, Any] | None = None,
+) -> tuple[bytes, float]:
     """
     Podcast v13 — Synthesize two-host turns in parallel with expressive micro-prosody,
     concurrent live studio back-channel cues, 3D stereo studio table mastering, real
-    conversational overlaps, warm studio room tone, and sample-accurate Turn 2 -> Turn 3 handoff.
+    conversational overlaps, optional mid-roll sponsor jingle, warm studio room tone,
+    and sample-accurate Turn 2 -> Turn 3 handoff.
     """
     is_intro_only = len(turns) <= 2
     sem = asyncio.Semaphore(8)
@@ -1534,7 +1563,7 @@ async def _synthesize_podcast_async(turns: list[dict[str, str]], duo: dict[str, 
             return raw
 
         # Full episode: keep Turns 0-1 aligned with intro; allow expressive multi-beat splits on Turns 2+
-        if idx <= 1 or split_budget[0] <= 0:
+        if idx <= 1 or split_budget[0] <= 0 or t.get('_jingle_lead_in') or t.get('_jingle_return'):
             r, p = _expressive_prosody(t['text'], base_r, base_p, is_maya)
             raw, _ = await _synth_one_turn(
                 t['text'],
@@ -1592,12 +1621,13 @@ async def _synthesize_podcast_async(turns: list[dict[str, str]], duo: dict[str, 
         turn_chunks = list(await asyncio.gather(*turn_coros))
         backchannels = {}
 
-    # Primary studio mastering path: stereo seating + conversational overlaps + back-channels + room tone + LAME encode
+    # Primary studio mastering path: stereo seating + conversational overlaps + back-channels + midroll jingle + room tone + LAME encode
     mastered = _master_podcast_stereo_mp3(
         turn_chunks=turn_chunks,
         turns=turns,
         intro_boundary_idx=intro_boundary_idx,
         backchannels=backchannels if want_bc else None,
+        midroll_insert=midroll_insert,
     )
     if mastered is not None:
         mp3_bytes, total_dur, intro_end_sec = mastered
@@ -1625,14 +1655,18 @@ async def _synthesize_podcast_async(turns: list[dict[str, str]], duo: dict[str, 
     return mp3_bytes, final_dur
 
 
-def synthesize_podcast_mp3(turns: list[dict[str, str]], duo: dict[str, Any]) -> tuple[bytes, float]:
+def synthesize_podcast_mp3(
+    turns: list[dict[str, str]],
+    duo: dict[str, Any],
+    midroll_insert: dict[str, Any] | None = None,
+) -> tuple[bytes, float]:
     """Synchronously synthesize a full multi-host podcast MP3 in parallel."""
     try:
-        return asyncio.run(_synthesize_podcast_async(turns, duo))
+        return asyncio.run(_synthesize_podcast_async(turns, duo, midroll_insert=midroll_insert))
     except RuntimeError:
         loop = asyncio.new_event_loop()
         try:
-            return loop.run_until_complete(_synthesize_podcast_async(turns, duo))
+            return loop.run_until_complete(_synthesize_podcast_async(turns, duo, midroll_insert=midroll_insert))
         finally:
             loop.close()
 
@@ -1757,6 +1791,53 @@ def _cloudinary_url_exists(url: str, allow_network: bool = True) -> int:
     return clen
 
 
+def _synthesize_with_optional_jingle(
+    turns_builder,
+    duo: dict[str, Any],
+    midroll_jingle: dict[str, Any] | None,
+    site_name: str,
+    seed_key: str,
+) -> tuple[list[dict[str, str]], bytes, float, bool]:
+    """
+    Build podcast turns and concurrently fetch/decode any active mid-roll sponsor jingle,
+    splicing natural presenter break-in & welcome-back lines cleanly at the episode midpoint.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    jingle_pcm = b''
+    if midroll_jingle:
+        from app.utils.audio_jingles import fetch_jingle_pcm_cached
+        with ThreadPoolExecutor(max_workers=1) as ex:
+            fut = ex.submit(fetch_jingle_pcm_cached, midroll_jingle)
+            turns = turns_builder()
+            try:
+                jingle_pcm = fut.result(timeout=9.0) or b''
+            except Exception:
+                jingle_pcm = b''
+    else:
+        turns = turns_builder()
+
+    midroll_insert = None
+    jingle_applied = False
+    if midroll_jingle and jingle_pcm and len(jingle_pcm) > 4000 and len(turns) >= 5:
+        from app.utils.audio_jingles import build_midroll_break_turns
+        mid_pos = max(3, min(len(turns) - 2, len(turns) // 2))
+        prev_spk = turns[mid_pos - 1].get('speaker', 'A') if mid_pos > 0 else 'A'
+        break_spk = 'B' if prev_spk == 'A' else 'A'
+        lead_turn, ret_turn = build_midroll_break_turns(
+            midroll_jingle, duo, site_name=site_name, break_speaker=break_spk, seed_key=seed_key
+        )
+        turns = list(turns[:mid_pos]) + [lead_turn, ret_turn] + list(turns[mid_pos:])
+        midroll_insert = {'after_idx': mid_pos, 'pcm': jingle_pcm}
+        jingle_applied = True
+
+    if midroll_insert is not None:
+        mp3_bytes, duration_sec = synthesize_podcast_mp3(turns, duo, midroll_insert=midroll_insert)
+    else:
+        mp3_bytes, duration_sec = synthesize_podcast_mp3(turns, duo)
+    return turns, mp3_bytes, duration_sec, jingle_applied
+
+
 def _serve_or_store_podcast(
     object_key: str,
     duo: dict[str, Any],
@@ -1767,6 +1848,7 @@ def _serve_or_store_podcast(
     cache_only: bool = False,
     intro_only: bool = False,
     intro_turn_builder=None,
+    midroll_jingle: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Shared local Render disk cache + permanent Cloudinary CDN cache + instant 2-turn intro stage."""
     import tempfile
@@ -1775,9 +1857,16 @@ def _serve_or_store_podcast(
         upload_bytes_to_cloudinary,
         cloudinary_cached_audio_url,
     )
+    from app.utils.audio_jingles import record_jingle_play
     from app.utils.ttl_cache import ttl_set
 
-    extras = extra_fields or {}
+    extras = dict(extra_fields or {})
+    if midroll_jingle:
+        extras.setdefault('has_jingle', True)
+        extras.setdefault('jingle_sponsor', midroll_jingle.get('sponsor_name') or midroll_jingle.get('title') or '')
+        extras.setdefault('jingle_title', midroll_jingle.get('title') or '')
+    site_name = (current_app.config.get('SITE_NAME') or 'AlendtrendNews').strip()
+
     cache_filename = os.path.basename(object_key)
     public_id = cache_filename[:-4] if cache_filename.endswith('.mp3') else cache_filename
     local_abs = get_audio_cache_path(cache_filename)
@@ -1800,6 +1889,8 @@ def _serve_or_store_podcast(
         if cached_dur <= 1.0 or not levels:
             with open(local_abs, 'rb') as media:
                 cached_dur, levels = _audio_profile(media.read(), os.path.getsize(local_abs) / 6000.0, seed_hint=public_id)
+        if midroll_jingle and not cache_only:
+            record_jingle_play(midroll_jingle.get('id'))
         return {
             'ok': True,
             'stage': 'full',
@@ -1824,6 +1915,8 @@ def _serve_or_store_podcast(
         clen = _cloudinary_url_exists(cloud_candidate, allow_network=(not intro_only)) if cloud_candidate else 0
         if clen > 1000:
             cached_dur = max(12.0, clen / 6000.0) if clen > 10000 else float(est_seconds)
+            if midroll_jingle and not cache_only:
+                record_jingle_play(midroll_jingle.get('id'))
             return {
                 'ok': True,
                 'stage': 'full',
@@ -1845,9 +1938,15 @@ def _serve_or_store_podcast(
     if intro_only and intro_turn_builder is not None:
         return _build_inline_intro_payload(intro_turn_builder(), duo, mode_label, est_seconds, extras)
 
-    # 3. Synthesize full Maya & Andrew two-host podcast MP3
-    turns = turns_builder()
-    mp3_bytes, duration_sec = synthesize_podcast_mp3(turns, duo)
+    # 3. Synthesize full Maya & Andrew two-host podcast MP3 (with optional mid-roll sponsor jingle!)
+    turns, mp3_bytes, duration_sec, jingle_applied = _synthesize_with_optional_jingle(
+        turns_builder, duo, midroll_jingle, site_name=site_name, seed_key=object_key
+    )
+    if jingle_applied and midroll_jingle:
+        record_jingle_play(midroll_jingle.get('id'))
+    elif midroll_jingle:
+        extras['has_jingle'] = False
+
     intro_dur = _extract_intro_duration(turns)
     duration_sec, levels = _audio_profile(mp3_bytes, duration_sec, seed_hint=public_id)
 
@@ -1916,14 +2015,20 @@ def get_or_generate_article_audio(
     intro_only: bool = False,
 ) -> dict[str, Any]:
     """Return permanently cached Cloudinary/local MP3 (or instant 2-turn opening exchange) for an article's two-host studio podcast."""
+    from app.utils.audio_jingles import pick_midroll_jingle
+
     clean_mode = 'brief' if str(mode or '').strip().lower() == 'brief' else 'full'
     duo = select_podcast_duo(article)
     source_prose = build_article_narration_script(article, mode='full')
     if not source_prose or len(source_prose) < 12:
         return {'ok': False, 'error': 'Story does not contain enough text for podcast discussion.'}
 
+    cat_slug = (article.category.slug if getattr(article, 'category', None) else '').lower()
+    midroll = None if intro_only else pick_midroll_jingle(placement='article', category_slug=cat_slug, seed_key=f'art:{article.id}')
+    jingle_sig = f"|{midroll['sig']}" if midroll else ''
+
     digest = hashlib.sha1(
-        f"podcast-v13|{duo['A']['voice']}|{duo['B']['voice']}|{clean_mode}|{source_prose}".encode('utf-8')
+        f"podcast-v13|{duo['A']['voice']}|{duo['B']['voice']}|{clean_mode}|{source_prose}{jingle_sig}".encode('utf-8')
     ).hexdigest()[:12]
     safe_slug = re.sub(r'[^a-z0-9-]+', '-', (article.slug or f'story-{article.id}').lower()).strip('-')[:60] or 'story'
     object_key = f"audio/podcast/{safe_slug}-{duo['id']}-{clean_mode}-{digest}.mp3"
@@ -1937,6 +2042,7 @@ def get_or_generate_article_audio(
         intro_turn_builder=lambda: build_article_opening_exchange(article, duo),
         est_seconds=estimate_audio_duration(article, mode=clean_mode),
         turns_builder=lambda: generate_podcast_dialogue(article, duo, mode=clean_mode),
+        midroll_jingle=midroll,
     )
 
 
@@ -1951,6 +2057,8 @@ def get_or_generate_daily_roundup_audio(
     Return permanently cached Cloudinary/local MP3 (or instant 2-turn opening exchange) for the flagship
     multi-story AlendtrendNews Daily Newsroom Podcast discussing today's top 4–5 latest stories.
     """
+    from app.utils.audio_jingles import pick_midroll_jingle
+
     top_stories = list(articles or [])[:5]
     if not top_stories:
         return {'ok': False, 'error': 'No published stories available for the daily podcast show.'}
@@ -1958,8 +2066,15 @@ def get_or_generate_daily_roundup_audio(
     duo = select_podcast_duo()
     sig_parts = [f"{a.id}:{build_article_narration_script(a)[:1450]}" for a in top_stories]
     safe_desk = re.sub(r'[^a-z0-9-]+', '-', (desk_slug or 'all').lower()).strip('-') or 'all'
+    midroll = None if intro_only else pick_midroll_jingle(
+        placement='roundup',
+        category_slug=('' if safe_desk == 'all' else safe_desk),
+        seed_key=f"roundup:{safe_desk}:{top_stories[0].id}",
+    )
+    jingle_sig = f"|{midroll['sig']}" if midroll else ''
+
     digest = hashlib.sha1(
-        f"roundup-v13|{duo['A']['voice']}|{duo['B']['voice']}|{safe_desk}|{'|'.join(sig_parts)}".encode('utf-8')
+        f"roundup-v13|{duo['A']['voice']}|{duo['B']['voice']}|{safe_desk}|{'|'.join(sig_parts)}{jingle_sig}".encode('utf-8')
     ).hexdigest()[:12]
     object_key = f"audio/podcast/roundup-{safe_desk}-{duo['male_slug']}-{digest}.mp3"
 
@@ -1973,6 +2088,7 @@ def get_or_generate_daily_roundup_audio(
         intro_turn_builder=lambda: build_roundup_opening_exchange(top_stories, duo, desk_label=desk_name),
         est_seconds=245,
         turns_builder=lambda: generate_daily_roundup_dialogue(top_stories, duo, desk_label=desk_name),
+        midroll_jingle=midroll,
         extra_fields={
             'title': show_title,
             'stories_covered': len(top_stories),

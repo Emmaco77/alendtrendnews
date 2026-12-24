@@ -71,10 +71,77 @@
         </div>
     </nav>
 
+    {% if original_podcasts %}
+    <section class="atn-audio-container" aria-label="Original Newsroom Podcasts" style="padding-top:28px;padding-bottom:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;padding-bottom:10px;border-bottom:2px solid #0f172a;">
+            <div>
+                <span style="font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#2563eb;display:block;">Studio Originals</span>
+                <h2 style="font-size:22px;font-weight:800;margin:2px 0 0;letter-spacing:-.02em;color:#0f172a;">Original Audio &amp; Video Podcasts</h2>
+            </div>
+            <div style="display:inline-flex;gap:6px;" role="group" aria-label="Filter original podcasts">
+                <button type="button" class="orig-pod-filter is-active" onclick="filterOrigPods('all', this)" style="padding:5px 12px;font-size:12px;font-weight:700;border:1px solid #0f172a;background:#0f172a;color:#fff;cursor:pointer;">All</button>
+                <button type="button" class="orig-pod-filter" onclick="filterOrigPods('video', this)" style="padding:5px 12px;font-size:12px;font-weight:700;border:1px solid #cbd5e1;background:transparent;color:#0f172a;cursor:pointer;">Video</button>
+                <button type="button" class="orig-pod-filter" onclick="filterOrigPods('audio', this)" style="padding:5px 12px;font-size:12px;font-weight:700;border:1px solid #cbd5e1;background:transparent;color:#0f172a;cursor:pointer;">Audio</button>
+            </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px;" id="orig-pods-grid">
+            {% for ep in original_podcasts %}
+            <article class="orig-pod-card" data-orig-type="{{ ep.media_type }}" style="border:1px solid #e2e8f0;background:#fff;display:flex;flex-direction:column;">
+                <a href="{{ url_for('main.podcast_detail', slug=ep.slug) }}" style="position:relative;display:block;aspect-ratio:16/9;background:#0f172a;overflow:hidden;text-decoration:none;color:#fff;">
+                    {% if ep.cover_image %}
+                    <img src="{{ ep.cover_image }}" alt="{{ ep.title }}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;">
+                    {% else %}
+                    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:900;letter-spacing:.12em;font-size:20px;">ATN</div>
+                    {% endif %}
+                    <span style="position:absolute;top:10px;left:10px;background:{{ '#dc2626' if ep.media_type == 'video' else '#2563eb' }};color:#fff;font-size:10px;font-weight:800;padding:3px 8px;letter-spacing:.06em;text-transform:uppercase;">
+                        {{ 'Video Podcast' if ep.media_type == 'video' else 'Studio Audio' }}
+                    </span>
+                    {% if ep.duration_label %}
+                    <span style="position:absolute;bottom:8px;right:8px;background:rgba(15,23,42,.86);color:#fff;font-size:11px;font-weight:700;padding:2px 7px;">{{ ep.duration_label }}</span>
+                    {% endif %}
+                </a>
+                <div style="padding:14px;display:flex;flex-direction:column;gap:6px;flex:1;">
+                    <div style="font-size:11.5px;color:#64748b;font-weight:700;">
+                        {{ ep.show_name or 'AlendtrendNews Originals' }}{% if ep.category %} &middot; {{ ep.category.name }}{% endif %}
+                    </div>
+                    <h3 style="font-size:16px;font-weight:800;line-height:1.3;margin:0;color:#0f172a;">
+                        <a href="{{ url_for('main.podcast_detail', slug=ep.slug) }}" style="color:inherit;text-decoration:none;">{{ ep.title }}</a>
+                    </h3>
+                    {% if ep.host_names %}
+                    <div style="font-size:12px;color:#64748b;">With {{ ep.host_names }}</div>
+                    {% endif %}
+                    {% if ep.media_type == 'audio' %}
+                    <audio controls preload="none" src="{{ ep.media_url }}" onplay="fetch('/api/podcasts/{{ ep.id }}/play',{method:'POST'}).catch(()=>{})" style="width:100%;height:34px;margin-top:auto;padding-top:6px;"></audio>
+                    {% else %}
+                    <a href="{{ url_for('main.podcast_detail', slug=ep.slug) }}" style="margin-top:auto;padding-top:8px;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:#2563eb;text-decoration:none;">
+                        <span>&#9654; Watch Video Podcast</span>
+                    </a>
+                    {% endif %}
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+    <script>
+    function filterOrigPods(type, btn) {
+        document.querySelectorAll('.orig-pod-filter').forEach(b => {
+            const on = b === btn;
+            b.style.background = on ? '#0f172a' : 'transparent';
+            b.style.color = on ? '#fff' : '#0f172a';
+            b.style.borderColor = on ? '#0f172a' : '#cbd5e1';
+        });
+        document.querySelectorAll('#orig-pods-grid .orig-pod-card').forEach(c => {
+            c.style.display = (type === 'all' || c.dataset.origType === type) ? 'flex' : 'none';
+        });
+    }
+    </script>
+    {% endif %}
+
     <section class="atn-audio-container bbc-audio-queue" aria-label="Story deep-dive podcasts">
         <div class="bbc-audio-queue-head">
             <label class="queue-option"><input type="checkbox" id="auto-next" checked> Continuous play</label>
-            <h2>{% if active_desk %}{{ active_desk|title }} Episodes{% else %}Latest episodes{% endif %}</h2>
+            <h2>{% if active_desk %}{{ active_desk|title }} Episodes{% else %}Latest AI Newsroom Episodes{% endif %}</h2>
         </div>
 
         <ol class="audio-ep-list">

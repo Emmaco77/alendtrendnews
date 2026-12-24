@@ -1,0 +1,938 @@
+{% extends 'base.html' %}
+
+{% block title %}Podcasts &amp; Audio Jingles Studio{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ai-desk.css') }}">
+<style>
+.pod-wrap{display:flex;flex-direction:column;gap:20px;}
+.pod-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;}
+.pod-kpi{background:#fff;border:1px solid #e2e8f0;border-radius:3px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;}
+.pod-kpi-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#64748b;}
+.pod-kpi-val{font-size:26px;font-weight:800;letter-spacing:-.02em;color:#0f172a;}
+.pod-kpi-sub{font-size:12px;color:#64748b;}
+
+.pod-tabs{display:flex;gap:6px;border-bottom:2px solid #e2e8f0;padding-bottom:0;flex-wrap:wrap;}
+.pod-tab{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:11px 18px;font-size:13.5px;font-weight:700;color:#64748b;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:color .15s,border-color .15s;}
+.pod-tab:hover{color:#0f172a;}
+.pod-tab.is-active{color:#0f172a;border-bottom-color:#2563eb;}
+.pod-tab-count{background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:800;padding:2px 7px;border-radius:2px;}
+
+.pod-grid-2{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:18px;align-items:start;}
+@media (max-width: 1020px){.pod-grid-2{grid-template-columns:1fr;}}
+
+.pod-card{background:#fff;border:1px solid #e2e8f0;border-radius:3px;padding:20px;}
+.pod-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #e2e8f0;flex-wrap:wrap;}
+.pod-card-title{font-size:16px;font-weight:800;color:#0f172a;margin:0;display:flex;align-items:center;gap:8px;}
+.pod-card-sub{font-size:12.5px;color:#64748b;margin:3px 0 0;}
+
+.pod-form{display:flex;flex-direction:column;gap:13px;}
+.pod-row-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.pod-row-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+@media (max-width: 680px){.pod-row-2,.pod-row-3{grid-template-columns:1fr;}}
+
+.pod-field{display:flex;flex-direction:column;gap:5px;}
+.pod-field label{font-size:12px;font-weight:700;color:#0f172a;text-transform:uppercase;letter-spacing:.04em;}
+.pod-field input[type="text"],.pod-field input[type="url"],.pod-field input[type="number"],.pod-field select,.pod-field textarea{
+    width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:2px;font-size:13.5px;background:#fff;color:#0f172a;font-family:inherit;
+}
+.pod-field textarea{resize:vertical;min-height:74px;}
+.pod-hint{font-size:11.5px;color:#64748b;}
+
+.pod-seg{display:inline-flex;border:1px solid #cbd5e1;border-radius:2px;overflow:hidden;width:fit-content;}
+.pod-seg button{border:0;background:transparent;padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer;color:#475569;display:inline-flex;align-items:center;gap:6px;}
+.pod-seg button.is-active{background:#0f172a;color:#fff;}
+
+.pod-drop{border:1.5px dashed #94a3b8;border-radius:3px;padding:16px;text-align:center;background:#f8fafc;cursor:pointer;transition:border-color .15s;}
+.pod-drop:hover{border-color:#2563eb;}
+.pod-drop-label{font-size:13px;font-weight:700;color:#0f172a;}
+.pod-drop-meta{font-size:12px;color:#64748b;margin-top:3px;}
+.pod-progress{height:6px;background:#e2e8f0;border-radius:3px;overflow:hidden;margin-top:10px;display:none;}
+.pod-progress-fill{height:100%;width:0%;background:#2563eb;transition:width .18s;}
+.pod-preview-box{margin-top:10px;padding:10px;border:1px solid #e2e8f0;border-radius:2px;background:#fff;display:none;}
+.pod-preview-box audio,.pod-preview-box video{width:100%;max-height:220px;display:block;border-radius:2px;}
+
+.pod-list{display:flex;flex-direction:column;gap:12px;}
+.pod-item{border:1px solid #e2e8f0;border-radius:3px;padding:14px;display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;background:#fff;align-items:start;}
+@media (max-width: 560px){.pod-item{grid-template-columns:1fr;}}
+.pod-thumb{width:84px;height:62px;border-radius:2px;overflow:hidden;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;position:relative;}
+.pod-thumb img{width:100%;height:100%;object-fit:cover;}
+.pod-thumb-tag{position:absolute;bottom:4px;left:4px;background:rgba(15,23,42,.86);color:#fff;font-size:9.5px;font-weight:800;padding:1px 5px;letter-spacing:.05em;text-transform:uppercase;}
+.pod-item-title{font-size:14.5px;font-weight:800;color:#0f172a;margin:0 0 4px;line-height:1.3;}
+.pod-item-meta{font-size:12px;color:#64748b;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;}
+.pod-item-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;}
+.pod-chip{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:2px 7px;border-radius:2px;background:#f1f5f9;color:#0f172a;}
+.pod-chip--video{background:#2563eb;color:#fff;}
+.pod-chip--ai{background:#eff6ff;color:#1d4ed8;}
+.pod-chip--live{background:#dcfce7;color:#166534;}
+.pod-chip--draft{background:#e2e8f0;color:#475569;}
+.pod-chip--feat{background:#fee2e2;color:#991b1b;}
+
+.pod-toggle-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;background:#0f172a;color:#fff;border-radius:3px;flex-wrap:wrap;}
+.pod-toggle-bar strong{font-size:14.5px;display:block;}
+.pod-toggle-bar span{font-size:12.5px;color:#cbd5e1;}
+.pod-switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:700;}
+.pod-switch input{width:18px;height:18px;accent-color:#2563eb;cursor:pointer;}
+.pod-jingle-audio{width:100%;height:34px;margin-top:6px;}
+.pod-cues-preview{font-size:12px;color:#475569;background:#f8fafc;border-left:3px solid #2563eb;padding:7px 10px;margin-top:6px;line-height:1.45;}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="nr-ai-desk">
+    <div class="nr-desk-topbar">
+        <div class="nr-desk-topbar-left">
+            <a href="{{ url_for('admin.dashboard') }}" class="nr-btn nr-btn--sm">&larr; Dashboard</a>
+            <h1 class="nr-page-title">Podcasts &amp; Audio Jingles Studio</h1>
+        </div>
+        <div class="nr-desk-topbar-right">
+            <a href="{{ url_for('admin.ai_newsroom') }}" class="nr-btn nr-btn--sm">Desk AI Newsroom</a>
+            <a href="{{ url_for('main.audio') }}" target="_blank" class="nr-btn nr-btn--sm nr-btn--primary">View Audio Hub &rarr;</a>
+        </div>
+    </div>
+
+    <div class="pod-wrap">
+        <div class="pod-kpis">
+            <div class="pod-kpi">
+                <span class="pod-kpi-label">Original Podcasts</span>
+                <span class="pod-kpi-val" id="kpi-ep-total">{{ stats.total_episodes }}</span>
+                <span class="pod-kpi-sub">{{ stats.video_episodes }} video &middot; {{ stats.audio_episodes }} audio</span>
+            </div>
+            <div class="pod-kpi">
+                <span class="pod-kpi-label">Active Audio Jingles</span>
+                <span class="pod-kpi-val" id="kpi-jingle-active">{{ stats.active_jingles }}</span>
+                <span class="pod-kpi-sub">{{ stats.total_jingles }} total sponsor spots</span>
+            </div>
+            <div class="pod-kpi">
+                <span class="pod-kpi-label">Mid-Roll Ad Blending</span>
+                <span class="pod-kpi-val" id="kpi-jingle-state">{{ 'LIVE' if jingles_enabled else 'PAUSED' }}</span>
+                <span class="pod-kpi-sub">Blends naturally with Maya &amp; Andrew</span>
+            </div>
+            <div class="pod-kpi">
+                <span class="pod-kpi-label">Total Studio Plays</span>
+                <span class="pod-kpi-val">{{ stats.total_plays }}</span>
+                <span class="pod-kpi-sub">Original shows + sponsor blends</span>
+            </div>
+        </div>
+
+        <div class="pod-tabs" role="tablist">
+            <button type="button" class="pod-tab is-active" data-pod-tab="episodes" onclick="switchPodTab('episodes', this)">
+                Original Audio &amp; Video Podcasts
+                <span class="pod-tab-count">{{ stats.total_episodes }}</span>
+            </button>
+            <button type="button" class="pod-tab" data-pod-tab="jingles" onclick="switchPodTab('jingles', this)">
+                Mid-Roll Audio Ad Jingles (Upload &amp; AI)
+                <span class="pod-tab-count">{{ stats.total_jingles }}</span>
+            </button>
+        </div>
+
+        <!-- TAB 1: ORIGINAL AUDIO & VIDEO PODCASTS -->
+        <div id="pod-pane-episodes">
+            <div class="pod-grid-2">
+                <section class="pod-card">
+                    <div class="pod-card-head">
+                        <div>
+                            <h2 class="pod-card-title" id="ep-form-heading">Upload Original Podcast</h2>
+                            <p class="pod-card-sub">Publish your own studio audio or HD video podcasts alongside automated AI podcasts.</p>
+                        </div>
+                        <button type="button" class="nr-btn nr-btn--sm" id="ep-reset-btn" onclick="resetEpisodeForm()" style="display:none;">+ New Episode</button>
+                    </div>
+
+                    <form id="episode-form" class="pod-form" onsubmit="saveEpisode(event)">
+                        <input type="hidden" id="ep-id" value="">
+                        <input type="hidden" id="ep-storage-key" value="">
+                        <input type="hidden" id="ep-media-type" value="audio">
+
+                        <div class="pod-field">
+                            <label>Podcast Format</label>
+                            <div class="pod-seg">
+                                <button type="button" class="is-active" data-mtype="audio" onclick="setEpisodeType('audio')">Audio Podcast (MP3/WAV)</button>
+                                <button type="button" data-mtype="video" onclick="setEpisodeType('video')">Video Podcast (MP4/YouTube)</button>
+                            </div>
+                        </div>
+
+                        <div class="pod-field">
+                            <label for="ep-title">Episode Title *</label>
+                            <input type="text" id="ep-title" required placeholder="e.g. Nigeria Tech &amp; Markets Weekly — Exclusive Studio Podcast">
+                        </div>
+
+                        <div class="pod-row-2">
+                            <div class="pod-field">
+                                <label for="ep-show">Show / Series Name</label>
+                                <input type="text" id="ep-show" placeholder="{{ site_name }} Originals">
+                            </div>
+                            <div class="pod-field">
+                                <label for="ep-hosts">Host(s) / Guest(s)</label>
+                                <input type="text" id="ep-hosts" placeholder="e.g. Newsroom Studio with Guest">
+                            </div>
+                        </div>
+
+                        <div class="pod-field">
+                            <label id="ep-upload-title">Upload Audio File (Direct Cloud Upload)</label>
+                            <div class="pod-drop" onclick="document.getElementById('ep-file-input').click()">
+                                <input type="file" id="ep-file-input" accept="audio/*" style="display:none" onchange="uploadEpisodeFile(this)">
+                                <div class="pod-drop-label" id="ep-drop-label">Click to choose MP3, WAV, M4A, OGG or FLAC</div>
+                                <div class="pod-drop-meta" id="ep-drop-meta">Uploads straight to Cloudinary CDN with live progress</div>
+                                <div class="pod-progress" id="ep-progress"><div class="pod-progress-fill" id="ep-progress-fill"></div></div>
+                            </div>
+                            <div class="pod-preview-box" id="ep-preview-box"></div>
+                        </div>
+
+                        <div class="pod-field">
+                            <label for="ep-media-url">Or Direct Media / YouTube / Vimeo URL *</label>
+                            <input type="url" id="ep-media-url" required placeholder="https://... (auto-filled after upload, or paste YouTube/Vimeo/MP4/MP3 link)">
+                        </div>
+
+                        <div class="pod-row-2">
+                            <div class="pod-field">
+                                <label for="ep-cover-url">Cover Artwork</label>
+                                <div style="display:flex;gap:6px;">
+                                    <input type="url" id="ep-cover-url" placeholder="Upload or paste image URL">
+                                    <button type="button" class="nr-btn nr-btn--sm" onclick="document.getElementById('ep-cover-input').click()">Upload</button>
+                                    <input type="file" id="ep-cover-input" accept="image/*" style="display:none" onchange="uploadCoverFile(this)">
+                                </div>
+                            </div>
+                            <div class="pod-field">
+                                <label for="ep-duration">Duration (MM:SS or seconds)</label>
+                                <input type="text" id="ep-duration" placeholder="Auto-detected or e.g. 18:40">
+                            </div>
+                        </div>
+
+                        <div class="pod-row-2">
+                            <div class="pod-field">
+                                <label for="ep-category">News Desk / Category</label>
+                                <select id="ep-category">
+                                    <option value="">All / Original Show</option>
+                                    {% for cat in categories %}
+                                    <option value="{{ cat.id }}">{{ cat.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="pod-field">
+                                <label for="ep-article">Link to News Article (Optional)</label>
+                                <select id="ep-article">
+                                    <option value="">Standalone podcast on Audio Hub</option>
+                                    {% for a in recent_articles %}
+                                    <option value="{{ a.id }}">{{ a.title[:72] }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="pod-hint">If linked, this podcast also embeds right inside that article page.</span>
+                            </div>
+                        </div>
+
+                        <div class="pod-row-3">
+                            <div class="pod-field">
+                                <label for="ep-season">Season #</label>
+                                <input type="number" id="ep-season" min="1" placeholder="1">
+                            </div>
+                            <div class="pod-field">
+                                <label for="ep-number">Episode #</label>
+                                <input type="number" id="ep-number" min="1" placeholder="1">
+                            </div>
+                            <div class="pod-field">
+                                <label for="ep-status">Status</label>
+                                <select id="ep-status">
+                                    <option value="published">Published Live</option>
+                                    <option value="draft">Save as Draft</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="pod-field">
+                            <label for="ep-desc">Episode Show Notes / Summary</label>
+                            <textarea id="ep-desc" placeholder="Key talking points, guest bio, and summary for listeners &amp; SEO..."></textarea>
+                        </div>
+
+                        <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;">
+                            <input type="checkbox" id="ep-featured" style="width:16px;height:16px;">
+                            Pin as Featured Original Podcast at top of /audio
+                        </label>
+
+                        <div style="display:flex;gap:10px;align-items:center;padding-top:4px;">
+                            <button type="submit" class="nr-btn nr-btn--primary" id="ep-save-btn">Publish Podcast Episode</button>
+                            <span class="pod-hint" id="ep-save-msg"></span>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="pod-card">
+                    <div class="pod-card-head">
+                        <div>
+                            <h2 class="pod-card-title">Published &amp; Draft Episodes</h2>
+                            <p class="pod-card-sub">Manage your newsroom's original audio and video podcasts.</p>
+                        </div>
+                    </div>
+
+                    <div class="pod-list" id="episodes-list">
+                        {% for ep in episodes %}
+                        <article class="pod-item" id="ep-card-{{ ep.id }}">
+                            <div class="pod-thumb">
+                                {% if ep.cover_image %}
+                                <img src="{{ ep.cover_image }}" alt="">
+                                {% else %}
+                                <span>{{ 'VIDEO' if ep.media_type == 'video' else 'AUDIO' }}</span>
+                                {% endif %}
+                                <span class="pod-thumb-tag">{{ ep.media_type }}</span>
+                            </div>
+                            <div>
+                                <h3 class="pod-item-title">{{ ep.title }}</h3>
+                                <div class="pod-item-meta">
+                                    <span class="pod-chip {{ 'pod-chip--video' if ep.media_type == 'video' else '' }}">{{ ep.media_type|upper }}</span>
+                                    <span class="pod-chip {{ 'pod-chip--live' if ep.status == 'published' else 'pod-chip--draft' }}">{{ ep.status }}</span>
+                                    {% if ep.is_featured %}<span class="pod-chip pod-chip--feat">Featured</span>{% endif %}
+                                    {% if ep.duration_label %}<span>{{ ep.duration_label }}</span>{% endif %}
+                                    <span>{{ ep.play_count or 0 }} plays</span>
+                                </div>
+                                {% if ep.host_names %}
+                                <div class="pod-hint">Host: {{ ep.host_names }}{% if ep.category %} &middot; {{ ep.category.name }}{% endif %}</div>
+                                {% endif %}
+                                <div class="pod-item-actions">
+                                    <a href="{{ url_for('main.podcast_detail', slug=ep.slug) }}" target="_blank" class="nr-btn nr-btn--sm">Open</a>
+                                    <button type="button" class="nr-btn nr-btn--sm" onclick='editEpisode({{ ep.to_dict()|tojson }})'>Edit</button>
+                                    <button type="button" class="nr-btn nr-btn--sm" onclick="toggleEpisode({{ ep.id }}, 'featured')">{{ 'Unpin' if ep.is_featured else 'Feature' }}</button>
+                                    <button type="button" class="nr-btn nr-btn--sm" onclick="toggleEpisode({{ ep.id }}, 'status')">{{ 'Unpublish' if ep.status == 'published' else 'Publish' }}</button>
+                                    <button type="button" class="nr-btn nr-btn--sm" style="color:#b91c1c;" onclick="deleteEpisode({{ ep.id }})">Delete</button>
+                                </div>
+                            </div>
+                        </article>
+                        {% else %}
+                        <p class="pod-hint" style="text-align:center;padding:30px 10px;">No original podcasts uploaded yet. Upload your first audio or video show on the left.</p>
+                        {% endfor %}
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- TAB 2: MID-ROLL AUDIO AD JINGLES -->
+        <div id="pod-pane-jingles" hidden>
+            <div class="pod-toggle-bar" style="margin-bottom:16px;">
+                <div>
+                    <strong>Mid-Roll Sponsor Jingles in AI News Podcasts</strong>
+                    <span>When active, Maya &amp; Andrew naturally pause mid-story (&ldquo;Let&rsquo;s take a quick break...&rdquo;), play the sponsor jingle with broadcast chimes, and welcome listeners back seamlessly.</span>
+                </div>
+                <label class="pod-switch">
+                    <input type="checkbox" id="master-jingles-toggle" {% if jingles_enabled %}checked{% endif %} onchange="toggleMasterJingles(this)">
+                    <span id="master-jingles-lbl">{{ 'Mid-Roll Ads Enabled' if jingles_enabled else 'Mid-Roll Ads Paused' }}</span>
+                </label>
+            </div>
+
+            <div class="pod-grid-2">
+                <section class="pod-card">
+                    <div class="pod-card-head">
+                        <div>
+                            <h2 class="pod-card-title">Add Mid-Roll Audio Jingle</h2>
+                            <p class="pod-card-sub">Create with AI from sponsor details OR upload your own recorded MP3/WAV jingle.</p>
+                        </div>
+                    </div>
+
+                    <div class="pod-field" style="margin-bottom:14px;">
+                        <div class="pod-seg">
+                            <button type="button" class="is-active" data-jmode="ai_generated" onclick="setJingleMode('ai_generated')">Create with AI Studio</button>
+                            <button type="button" data-jmode="upload" onclick="setJingleMode('upload')">Upload Audio Jingle</button>
+                        </div>
+                    </div>
+
+                    <form id="jingle-form" class="pod-form" onsubmit="saveJingle(event)">
+                        <input type="hidden" id="jg-id" value="">
+                        <input type="hidden" id="jg-mode" value="ai_generated">
+                        <input type="hidden" id="jg-storage-key" value="">
+                        <input type="hidden" id="jg-duration" value="0">
+
+                        <div class="pod-row-2">
+                            <div class="pod-field">
+                                <label for="jg-sponsor">Sponsor / Brand Name *</label>
+                                <input type="text" id="jg-sponsor" required placeholder="e.g. Zenith Pay / Lagos Tech Summit">
+                            </div>
+                            <div class="pod-field">
+                                <label for="jg-title">Campaign Title</label>
+                                <input type="text" id="jg-title" placeholder="e.g. Q4 Festive Cashback Spot">
+                            </div>
+                        </div>
+
+                        <div id="jg-ai-box" style="display:flex;flex-direction:column;gap:12px;padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:3px;">
+                            <div class="pod-field">
+                                <label for="jg-brief">Ad Details / Offer / Key Message *</label>
+                                <textarea id="jg-brief" placeholder="Describe what the sponsor offers, key benefits, promo code, location, or event dates..."></textarea>
+                            </div>
+                            <div class="pod-row-2">
+                                <div class="pod-field">
+                                    <label for="jg-cta">Call to Action (Website / Phone)</label>
+                                    <input type="text" id="jg-cta" placeholder="e.g. Visit zenithpay.ng or dial *966# today">
+                                </div>
+                                <div class="pod-field">
+                                    <label for="jg-style">Broadcast Style</label>
+                                    <select id="jg-style">
+                                        {% for sk, sv in jingle_styles.items() %}
+                                        <option value="{{ sk }}">{{ sv.label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="pod-row-2" style="align-items:center;">
+                                <div class="pod-field">
+                                    <label for="jg-target-dur">Jingle Length</label>
+                                    <select id="jg-target-dur">
+                                        <option value="10">Quick Bumper (~10 sec)</option>
+                                        <option value="15" selected>Standard Radio Spot (~15 sec)</option>
+                                        <option value="25">Extended Commercial (~25 sec)</option>
+                                    </select>
+                                </div>
+                                <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;margin-top:16px;">
+                                    <input type="checkbox" id="jg-music-bed" checked style="width:16px;height:16px;">
+                                    Add Studio Chime &amp; Music Bed
+                                </label>
+                            </div>
+                            <div class="pod-field">
+                                <label for="jg-script">Script (Auto-written by AI — or edit &amp; regenerate)</label>
+                                <textarea id="jg-script" placeholder="Leave blank to let AI write a punchy commercial script automatically..."></textarea>
+                            </div>
+                            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                                <button type="button" class="nr-btn nr-btn--primary" id="jg-gen-btn" onclick="generateAiJingle()">Generate AI Jingle Audio</button>
+                                <span class="pod-hint" id="jg-gen-status"></span>
+                            </div>
+                        </div>
+
+                        <div id="jg-upload-box" style="display:none;">
+                            <div class="pod-drop" onclick="document.getElementById('jg-file-input').click()">
+                                <input type="file" id="jg-file-input" accept="audio/*" style="display:none" onchange="uploadJingleFile(this)">
+                                <div class="pod-drop-label" id="jg-drop-label">Click to upload your jingle (MP3, WAV, M4A, OGG, FLAC)</div>
+                                <div class="pod-drop-meta">Auto-leveled to match Maya &amp; Andrew's studio loudness (recommended 5–30 seconds)</div>
+                                <div class="pod-progress" id="jg-progress"><div class="pod-progress-fill" id="jg-progress-fill"></div></div>
+                            </div>
+                        </div>
+
+                        <div class="pod-field">
+                            <label for="jg-audio-url">Jingle Audio Track URL *</label>
+                            <input type="url" id="jg-audio-url" required placeholder="Auto-filled after generating or uploading (or paste hosted MP3 URL)">
+                            <div class="pod-preview-box" id="jg-preview-box">
+                                <audio id="jg-preview-audio" controls class="pod-jingle-audio"></audio>
+                            </div>
+                        </div>
+
+                        <div class="pod-row-2">
+                            <div class="pod-field">
+                                <label for="jg-lead-in">AI Presenter Lead-In (Optional)</label>
+                                <input type="text" id="jg-lead-in" placeholder="Auto: Let's take a quick break to hear from...">
+                                <span class="pod-hint">Spoken by Maya or Andrew right before the jingle.</span>
+                            </div>
+                            <div class="pod-field">
+                                <label for="jg-return">AI Presenter Return Cue (Optional)</label>
+                                <input type="text" id="jg-return" placeholder="Auto: Welcome back to {{ site_name }}...">
+                                <span class="pod-hint">Spoken smoothly right after the jingle finishes.</span>
+                            </div>
+                        </div>
+
+                        <div class="pod-row-3">
+                            <div class="pod-field">
+                                <label for="jg-placement">Play Inside</label>
+                                <select id="jg-placement">
+                                    <option value="both">All AI Podcasts (Roundup + Stories)</option>
+                                    <option value="roundup">Daily Newsroom Roundup Only</option>
+                                    <option value="article">Individual Story Podcasts Only</option>
+                                </select>
+                            </div>
+                            <div class="pod-field">
+                                <label for="jg-cat">Target News Desk</label>
+                                <select id="jg-cat">
+                                    <option value="">All News Desks</option>
+                                    {% for cat in categories %}
+                                    <option value="{{ cat.slug }}">{{ cat.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="pod-field">
+                                <label for="jg-prio">Priority (1–100)</label>
+                                <input type="number" id="jg-prio" value="10" min="1" max="100">
+                            </div>
+                        </div>
+
+                        <div style="display:flex;gap:10px;align-items:center;">
+                            <button type="submit" class="nr-btn nr-btn--primary" id="jg-save-btn">Save &amp; Activate Jingle</button>
+                            <span class="pod-hint" id="jg-save-msg"></span>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="pod-card">
+                    <div class="pod-card-head">
+                        <div>
+                            <h2 class="pod-card-title">Sponsor Audio Jingles Library</h2>
+                            <p class="pod-card-sub">Preview, toggle ON/OFF, or remove jingles blended into AI news podcasts.</p>
+                        </div>
+                    </div>
+
+                    <div class="pod-list" id="jingles-list">
+                        {% for j in jingles %}
+                        <article class="pod-item" id="jg-card-{{ j.id }}" style="grid-template-columns:1fr;">
+                            <div>
+                                <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap;">
+                                    <h3 class="pod-item-title">{{ j.title }}</h3>
+                                    <span class="pod-chip {{ 'pod-chip--live' if j.is_active else 'pod-chip--draft' }}">{{ 'Active' if j.is_active else 'Paused' }}</span>
+                                </div>
+                                <div class="pod-item-meta">
+                                    <span class="pod-chip {{ 'pod-chip--ai' if j.mode == 'ai_generated' else '' }}">{{ 'AI Studio' if j.mode == 'ai_generated' else 'Uploaded' }}</span>
+                                    <span>Sponsor: <strong>{{ j.sponsor_name }}</strong></span>
+                                    <span>Placement: {{ j.placement }}</span>
+                                    {% if j.category_slug %}<span>Desk: {{ j.category_slug }}</span>{% endif %}
+                                    <span>{{ j.play_count or 0 }} blends</span>
+                                </div>
+                                <audio controls preload="none" src="{{ j.audio_url }}" class="pod-jingle-audio"></audio>
+                                {% if j.lead_in_cue or j.script_text %}
+                                <div class="pod-cues-preview">
+                                    {% if j.lead_in_cue %}<div><strong>Host Lead-in:</strong> &ldquo;{{ j.lead_in_cue }}&rdquo;</div>{% endif %}
+                                    {% if j.script_text %}<div><strong>Spot Script:</strong> {{ j.script_text[:200] }}{% if j.script_text|length > 200 %}&hellip;{% endif %}</div>{% endif %}
+                                </div>
+                                {% endif %}
+                                <div class="pod-item-actions">
+                                    <button type="button" class="nr-btn nr-btn--sm" onclick="toggleJingle({{ j.id }})">{{ 'Pause' if j.is_active else 'Activate' }}</button>
+                                    <button type="button" class="nr-btn nr-btn--sm" style="color:#b91c1c;" onclick="deleteJingle({{ j.id }})">Delete</button>
+                                </div>
+                            </div>
+                        </article>
+                        {% else %}
+                        <p class="pod-hint" style="text-align:center;padding:30px 10px;">No audio jingles added yet. Generate one with AI or upload your MP3/WAV spot on the left.</p>
+                        {% endfor %}
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="nr-toast-stack" id="nr-toast-stack" aria-live="polite"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const POD_CSRF = {{ csrf_token() | tojson }};
+
+function podNotify(msg, type) {
+    const stack = document.getElementById('nr-toast-stack');
+    if (!stack || !msg) return;
+    const t = document.createElement('div');
+    t.className = 'nr-toast' + (type ? ' nr-toast--' + type : '');
+    t.textContent = msg;
+    stack.appendChild(t);
+    setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .25s'; setTimeout(() => t.remove(), 260); }, 4200);
+}
+
+function switchPodTab(tab, btn) {
+    document.getElementById('pod-pane-episodes').hidden = (tab !== 'episodes');
+    document.getElementById('pod-pane-jingles').hidden = (tab !== 'jingles');
+    document.querySelectorAll('.pod-tab').forEach(b => b.classList.toggle('is-active', b === btn));
+}
+
+function setEpisodeType(mtype) {
+    document.getElementById('ep-media-type').value = mtype;
+    document.querySelectorAll('[data-mtype]').forEach(b => b.classList.toggle('is-active', b.dataset.mtype === mtype));
+    const inp = document.getElementById('ep-file-input');
+    const lbl = document.getElementById('ep-drop-label');
+    const ttl = document.getElementById('ep-upload-title');
+    if (mtype === 'video') {
+        inp.accept = 'video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov';
+        ttl.textContent = 'Upload Video File (Direct Cloud Upload)';
+        lbl.textContent = 'Click to choose MP4, WebM or MOV video podcast';
+    } else {
+        inp.accept = 'audio/*,.mp3,.wav,.m4a,.ogg,.flac';
+        ttl.textContent = 'Upload Audio File (Direct Cloud Upload)';
+        lbl.textContent = 'Click to choose MP3, WAV, M4A, OGG or FLAC audio podcast';
+    }
+}
+
+function setJingleMode(mode) {
+    document.getElementById('jg-mode').value = mode;
+    document.querySelectorAll('[data-jmode]').forEach(b => b.classList.toggle('is-active', b.dataset.jmode === mode));
+    document.getElementById('jg-ai-box').style.display = mode === 'ai_generated' ? 'flex' : 'none';
+    document.getElementById('jg-upload-box').style.display = mode === 'upload' ? 'block' : 'none';
+}
+
+function probeLocalMediaDuration(file) {
+    return new Promise(resolve => {
+        try {
+            const url = URL.createObjectURL(file);
+            const el = document.createElement(file.type.startsWith('video/') ? 'video' : 'audio');
+            el.preload = 'metadata';
+            el.onloadedmetadata = () => { const d = Math.round(el.duration || 0); URL.revokeObjectURL(url); resolve(d); };
+            el.onerror = () => { URL.revokeObjectURL(url); resolve(0); };
+            el.src = url;
+        } catch { resolve(0); }
+    });
+}
+
+async function smartCloudUpload(file, kind, onProgress) {
+    const signRes = await fetch('{{ url_for("admin.podcasts_upload_sign") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': POD_CSRF },
+        body: JSON.stringify({ kind, filename: file.name, content_type: file.type || 'application/octet-stream' }),
+    });
+    const sign = await signRes.json();
+    if (!sign.ok) throw new Error(sign.error || 'Could not initialize upload');
+
+    if (sign.provider === 'cloudinary' && sign.upload_url) {
+        try {
+            const cldRes = await new Promise((resolve, reject) => {
+                const fd = new FormData();
+                fd.append('file', file);
+                fd.append('api_key', sign.api_key);
+                fd.append('timestamp', String(sign.timestamp));
+                fd.append('signature', sign.signature);
+                fd.append('folder', sign.folder);
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', sign.upload_url, true);
+                xhr.upload.onprogress = e => { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
+                xhr.onload = () => {
+                    try {
+                        const d = JSON.parse(xhr.responseText);
+                        if (xhr.status >= 200 && xhr.status < 300 && d.secure_url) resolve(d);
+                        else reject(new Error((d.error && d.error.message) || ('Cloudinary HTTP ' + xhr.status)));
+                    } catch { reject(new Error('Cloudinary HTTP ' + xhr.status)); }
+                };
+                xhr.onerror = () => reject(new Error('Network error on Cloudinary upload'));
+                xhr.send(fd);
+            });
+            const dur = cldRes.duration ? Math.round(cldRes.duration) : (await probeLocalMediaDuration(file));
+            return { url: cldRes.secure_url, key: cldRes.public_id || '', duration_seconds: dur };
+        } catch (directErr) {
+            if (file.size > 40 * 1024 * 1024) throw directErr;
+        }
+    }
+
+    return await new Promise((resolve, reject) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('kind', kind);
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '{{ url_for("admin.podcasts_upload_file") }}', true);
+        xhr.setRequestHeader('X-CSRFToken', POD_CSRF);
+        xhr.upload.onprogress = e => { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
+        xhr.onload = () => {
+            try {
+                const data = JSON.parse(xhr.responseText);
+                if (xhr.status >= 200 && xhr.status < 300 && data.ok) resolve(data);
+                else reject(new Error(data.error || 'Server upload failed (' + xhr.status + ')'));
+            } catch { reject(new Error('Upload failed (' + xhr.status + ')')); }
+        };
+        xhr.onerror = () => reject(new Error('Network error during upload'));
+        xhr.send(fd);
+    });
+}
+
+async function uploadEpisodeFile(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const mtype = document.getElementById('ep-media-type').value;
+    const prog = document.getElementById('ep-progress');
+    const fill = document.getElementById('ep-progress-fill');
+    const lbl = document.getElementById('ep-drop-label');
+    prog.style.display = 'block';
+    fill.style.width = '5%';
+    lbl.textContent = 'Uploading ' + file.name + '...';
+    try {
+        const res = await smartCloudUpload(file, mtype, pct => {
+            fill.style.width = Math.max(5, pct) + '%';
+            lbl.textContent = `Uploading ${file.name} (${pct}%)...`;
+        });
+        document.getElementById('ep-media-url').value = res.url;
+        document.getElementById('ep-storage-key').value = res.key || '';
+        if (res.duration_seconds && !document.getElementById('ep-duration').value) {
+            document.getElementById('ep-duration').value = Math.round(res.duration_seconds);
+        }
+        lbl.textContent = 'Uploaded: ' + file.name;
+        const box = document.getElementById('ep-preview-box');
+        box.style.display = 'block';
+        box.innerHTML = mtype === 'video'
+            ? `<video controls playsinline src="${res.url}"></video>`
+            : `<audio controls src="${res.url}"></audio>`;
+        podNotify('Media uploaded cleanly!', 'success');
+    } catch (err) {
+        lbl.textContent = 'Upload failed — try again or paste a direct URL';
+        podNotify(err.message, 'error');
+    } finally {
+        setTimeout(() => { prog.style.display = 'none'; }, 900);
+        input.value = '';
+    }
+}
+
+async function uploadCoverFile(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    try {
+        const res = await smartCloudUpload(file, 'cover');
+        document.getElementById('ep-cover-url').value = res.url;
+        podNotify('Cover artwork uploaded!', 'success');
+    } catch (err) {
+        podNotify(err.message, 'error');
+    } finally { input.value = ''; }
+}
+
+async function saveEpisode(e) {
+    e.preventDefault();
+    const btn = document.getElementById('ep-save-btn');
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    const payload = {
+        episode_id: document.getElementById('ep-id').value || null,
+        title: document.getElementById('ep-title').value.trim(),
+        show_name: document.getElementById('ep-show').value.trim(),
+        host_names: document.getElementById('ep-hosts').value.trim(),
+        media_type: document.getElementById('ep-media-type').value,
+        media_url: document.getElementById('ep-media-url').value.trim(),
+        storage_key: document.getElementById('ep-storage-key').value.trim(),
+        cover_image: document.getElementById('ep-cover-url').value.trim(),
+        duration_seconds: document.getElementById('ep-duration').value.trim(),
+        category_id: document.getElementById('ep-category').value || null,
+        article_id: document.getElementById('ep-article').value || null,
+        season_number: document.getElementById('ep-season').value || null,
+        episode_number: document.getElementById('ep-number').value || null,
+        status: document.getElementById('ep-status').value,
+        description: document.getElementById('ep-desc').value.trim(),
+        is_featured: document.getElementById('ep-featured').checked ? '1' : '0',
+    };
+    try {
+        const res = await fetch('{{ url_for("admin.podcast_episode_save") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': POD_CSRF },
+            body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Could not save episode');
+        podNotify('Podcast episode saved!', 'success');
+        setTimeout(() => location.reload(), 450);
+    } catch (err) {
+        podNotify(err.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+    }
+}
+
+function editEpisode(ep) {
+    document.getElementById('ep-id').value = ep.id || '';
+    document.getElementById('ep-title').value = ep.title || '';
+    document.getElementById('ep-show').value = ep.show_name || '';
+    document.getElementById('ep-hosts').value = ep.host_names || '';
+    setEpisodeType(ep.media_type === 'video' ? 'video' : 'audio');
+    document.getElementById('ep-media-url').value = ep.media_url || '';
+    document.getElementById('ep-cover-url').value = ep.cover_image || '';
+    document.getElementById('ep-duration').value = ep.duration_label || ep.duration_seconds || '';
+    document.getElementById('ep-category').value = ep.category_id || '';
+    document.getElementById('ep-article').value = ep.article_id || '';
+    document.getElementById('ep-season').value = ep.season_number || '';
+    document.getElementById('ep-number').value = ep.episode_number || '';
+    document.getElementById('ep-status').value = ep.status || 'published';
+    document.getElementById('ep-desc').value = ep.description || '';
+    document.getElementById('ep-featured').checked = Boolean(ep.is_featured);
+    document.getElementById('ep-form-heading').textContent = 'Edit Podcast Episode';
+    document.getElementById('ep-save-btn').textContent = 'Update Episode';
+    document.getElementById('ep-reset-btn').style.display = 'inline-flex';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetEpisodeForm() {
+    document.getElementById('episode-form').reset();
+    document.getElementById('ep-id').value = '';
+    document.getElementById('ep-storage-key').value = '';
+    document.getElementById('ep-preview-box').style.display = 'none';
+    document.getElementById('ep-form-heading').textContent = 'Upload Original Podcast';
+    document.getElementById('ep-save-btn').textContent = 'Publish Podcast Episode';
+    document.getElementById('ep-reset-btn').style.display = 'none';
+    setEpisodeType('audio');
+}
+
+async function toggleEpisode(id, field) {
+    const res = await fetch(`/admin/podcasts/episodes/${id}/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': POD_CSRF },
+        body: JSON.stringify({ field }),
+    });
+    const data = await res.json();
+    if (data.ok) { podNotify('Episode updated.', 'success'); location.reload(); }
+    else podNotify(data.error || 'Failed to update', 'error');
+}
+
+async function deleteEpisode(id) {
+    if (!confirm('Delete this podcast episode permanently?')) return;
+    const res = await fetch(`/admin/podcasts/episodes/${id}/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': POD_CSRF },
+    });
+    const data = await res.json();
+    if (data.ok) {
+        const card = document.getElementById('ep-card-' + id);
+        if (card) card.remove();
+        podNotify('Episode deleted.', 'info');
+    } else podNotify(data.error || 'Delete failed', 'error');
+}
+
+async function toggleMasterJingles(cb) {
+    const enabled = cb.checked;
+    const res = await fetch('{{ url_for("admin.podcasts_jingle_settings") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': POD_CSRF },
+        body: JSON.stringify({ enable_audio_jingles: enabled ? '1' : '0' }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+        document.getElementById('master-jingles-lbl').textContent = enabled ? 'Mid-Roll Ads Enabled' : 'Mid-Roll Ads Paused';
+        document.getElementById('kpi-jingle-state').textContent = enabled ? 'LIVE' : 'PAUSED';
+        podNotify(enabled ? 'Mid-roll sponsor jingles enabled!' : 'Mid-roll sponsor jingles paused.', 'success');
+    }
+}
+
+async function uploadJingleFile(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const prog = document.getElementById('jg-progress');
+    const fill = document.getElementById('jg-progress-fill');
+    const lbl = document.getElementById('jg-drop-label');
+    prog.style.display = 'block';
+    fill.style.width = '8%';
+    lbl.textContent = 'Uploading jingle ' + file.name + '...';
+    try {
+        const res = await smartCloudUpload(file, 'jingle', pct => { fill.style.width = Math.max(8, pct) + '%'; });
+        document.getElementById('jg-audio-url').value = res.url;
+        document.getElementById('jg-storage-key').value = res.key || '';
+        document.getElementById('jg-duration').value = res.duration_seconds || 0;
+        const pbox = document.getElementById('jg-preview-box');
+        const paud = document.getElementById('jg-preview-audio');
+        paud.src = res.url;
+        pbox.style.display = 'block';
+        lbl.textContent = 'Uploaded: ' + file.name;
+        podNotify('Audio jingle uploaded! Listen below and click Save & Activate.', 'success');
+    } catch (err) {
+        lbl.textContent = 'Upload failed — try again';
+        podNotify(err.message, 'error');
+    } finally {
+        setTimeout(() => { prog.style.display = 'none'; }, 800);
+        input.value = '';
+    }
+}
+
+async function generateAiJingle() {
+    const sponsor = document.getElementById('jg-sponsor').value.trim();
+    const brief = document.getElementById('jg-brief').value.trim();
+    const cta = document.getElementById('jg-cta').value.trim();
+    const customScript = document.getElementById('jg-script').value.trim();
+    if (!sponsor && !brief && !customScript) {
+        podNotify('Enter sponsor name and ad details first.', 'warning');
+        return;
+    }
+    const btn = document.getElementById('jg-gen-btn');
+    const st = document.getElementById('jg-gen-status');
+    btn.disabled = true;
+    btn.textContent = 'Producing Studio Jingle...';
+    st.textContent = 'Writing spot, voicing hosts & mixing chime + music bed...';
+    try {
+        const res = await fetch('{{ url_for("admin.audio_jingle_generate") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': POD_CSRF },
+            body: JSON.stringify({
+                sponsor_name: sponsor,
+                brief: brief,
+                cta: cta,
+                style_preset: document.getElementById('jg-style').value,
+                duration_seconds: parseInt(document.getElementById('jg-target-dur').value || '15', 10),
+                music_bed: document.getElementById('jg-music-bed').checked ? '1' : '0',
+                custom_script: customScript,
+            }),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Could not generate AI jingle');
+        document.getElementById('jg-audio-url').value = data.audio_url;
+        document.getElementById('jg-storage-key').value = data.storage_key || '';
+        document.getElementById('jg-duration').value = data.duration_seconds || 0;
+        document.getElementById('jg-script').value = data.script_text || '';
+        if (!document.getElementById('jg-lead-in').value && data.lead_in_cue) {
+            document.getElementById('jg-lead-in').value = data.lead_in_cue;
+        }
+        if (!document.getElementById('jg-return').value && data.return_cue) {
+            document.getElementById('jg-return').value = data.return_cue;
+        }
+        const pbox = document.getElementById('jg-preview-box');
+        const paud = document.getElementById('jg-preview-audio');
+        paud.src = data.audio_url;
+        pbox.style.display = 'block';
+        st.textContent = `Ready (${data.duration_label || data.duration_seconds + 's'}) — preview below, then click Save & Activate!`;
+        podNotify('AI Studio jingle mastered! Preview it below.', 'success');
+    } catch (err) {
+        st.textContent = err.message;
+        podNotify(err.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate AI Jingle Audio';
+    }
+}
+
+async function saveJingle(e) {
+    e.preventDefault();
+    const btn = document.getElementById('jg-save-btn');
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    const payload = {
+        jingle_id: document.getElementById('jg-id').value || null,
+        mode: document.getElementById('jg-mode').value,
+        sponsor_name: document.getElementById('jg-sponsor').value.trim(),
+        title: document.getElementById('jg-title').value.trim() || (document.getElementById('jg-sponsor').value.trim() + ' Mid-Roll Spot'),
+        audio_url: document.getElementById('jg-audio-url').value.trim(),
+        storage_key: document.getElementById('jg-storage-key').value.trim(),
+        duration_seconds: parseFloat(document.getElementById('jg-duration').value || '0') || 0,
+        script_text: document.getElementById('jg-script').value.trim(),
+        prompt_brief: document.getElementById('jg-brief').value.trim(),
+        style_preset: document.getElementById('jg-style').value,
+        music_bed: document.getElementById('jg-music-bed').checked ? '1' : '0',
+        lead_in_cue: document.getElementById('jg-lead-in').value.trim(),
+        return_cue: document.getElementById('jg-return').value.trim(),
+        placement: document.getElementById('jg-placement').value,
+        category_slug: document.getElementById('jg-cat').value,
+        priority: parseInt(document.getElementById('jg-prio').value || '10', 10),
+        is_active: '1',
+    };
+    try {
+        const res = await fetch('{{ url_for("admin.audio_jingle_save") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': POD_CSRF },
+            body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Could not save jingle');
+        podNotify('Sponsor jingle is live and will blend into AI news podcasts!', 'success');
+        setTimeout(() => { location.hash = '#jingles'; location.reload(); }, 450);
+    } catch (err) {
+        podNotify(err.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+    }
+}
+
+async function toggleJingle(id) {
+    const res = await fetch(`/admin/podcasts/jingles/${id}/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': POD_CSRF },
+    });
+    const data = await res.json();
+    if (data.ok) { podNotify('Jingle status updated.', 'success'); location.hash = '#jingles'; location.reload(); }
+    else podNotify(data.error || 'Failed to update', 'error');
+}
+
+async function deleteJingle(id) {
+    if (!confirm('Delete this audio jingle permanently?')) return;
+    const res = await fetch(`/admin/podcasts/jingles/${id}/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': POD_CSRF },
+    });
+    const data = await res.json();
+    if (data.ok) {
+        const card = document.getElementById('jg-card-' + id);
+        if (card) card.remove();
+        podNotify('Jingle deleted.', 'info');
+    } else podNotify(data.error || 'Delete failed', 'error');
+}
+
+if (location.hash === '#jingles') {
+    const btn = document.querySelector('[data-pod-tab="jingles"]');
+    if (btn) switchPodTab('jingles', btn);
+}
+</script>
+{% endblock %}

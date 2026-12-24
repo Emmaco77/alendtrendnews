@@ -1,0 +1,179 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ episode.title }} | {{ episode.show_name or (site_name ~ ' Podcasts') }}{% endblock %}
+
+{% block seo %}
+{%- set _ep_desc = (episode.subtitle or episode.description or ('Listen or watch ' ~ episode.title ~ ' on ' ~ site_name))[:200] -%}
+{%- set _ep_img = episode.cover_image or (site_url ~ '/static/images/logo.jpg') -%}
+<meta name="description" content="{{ _ep_desc }}">
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="og:type" content="{{ 'video.other' if episode.media_type == 'video' else 'article' }}">
+<meta property="og:title" content="{{ episode.title }} | {{ site_name }}">
+<meta property="og:description" content="{{ _ep_desc }}">
+<meta property="og:url" content="{{ site_url }}{{ request.path }}">
+<meta property="og:image" content="{{ _ep_img }}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ episode.title }}">
+<meta name="twitter:description" content="{{ _ep_desc }}">
+<meta name="twitter:image" content="{{ _ep_img }}">
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": {{ ('VideoObject' if episode.media_type == 'video' else 'PodcastEpisode') | tojson }},
+    "name": {{ episode.title | tojson }},
+    "description": {{ _ep_desc | tojson }},
+    "url": {{ (site_url ~ request.path) | tojson }},
+    "thumbnailUrl": {{ _ep_img | tojson }},
+    "datePublished": {{ (episode.published_at.isoformat() if episode.published_at else '') | tojson }},
+    "contentUrl": {{ episode.media_url | tojson }}
+}
+</script>
+{% endblock %}
+
+{% block extra_head %}
+<style>
+.pod-stage{background:#0f172a;color:#fff;padding:32px 0 40px;border-bottom:1px solid #1e293b;}
+.pod-stage-inner{max-width:1020px;margin:0 auto;padding:0 20px;}
+.pod-crumb{display:inline-flex;align-items:center;gap:8px;color:#cbd5e1;font-size:13px;font-weight:700;text-decoration:none;margin-bottom:18px;}
+.pod-crumb:hover{color:#fff;}
+.pod-kicker-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
+.pod-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:#2563eb;color:#fff;}
+.pod-badge--vid{background:#dc2626;color:#fff;}
+.pod-stage h1{font-size:clamp(24px,3.6vw,38px);line-height:1.18;font-weight:800;margin:0 0 12px;color:#fff;letter-spacing:-.02em;}
+.pod-stage-meta{font-size:13.5px;color:#cbd5e1;display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:22px;}
+.pod-video-frame{position:relative;width:100%;aspect-ratio:16/9;background:#000;overflow:hidden;border:1px solid #1e293b;}
+.pod-video-frame video,.pod-video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;}
+.pod-audio-deck{display:grid;grid-template-columns:160px minmax(0,1fr);gap:22px;align-items:center;background:#1e293b;border:1px solid #334155;padding:20px;}
+@media (max-width:640px){.pod-audio-deck{grid-template-columns:1fr;}}
+.pod-audio-art{width:160px;height:160px;background:#0f172a;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:26px;letter-spacing:.1em;overflow:hidden;}
+.pod-audio-art img{width:100%;height:100%;object-fit:cover;}
+.pod-audio-native{width:100%;margin-top:12px;}
+.pod-body{max-width:1020px;margin:0 auto;padding:34px 20px 60px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:36px;align-items:start;}
+@media (max-width:860px){.pod-body{grid-template-columns:1fr;}}
+.pod-notes h2{font-size:18px;font-weight:800;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #0f172a;}
+.pod-notes p{font-size:15.5px;line-height:1.72;color:var(--text-primary,#1f2937);white-space:pre-line;}
+.pod-linked-story{margin-top:22px;padding:16px;border:1px solid #e2e8f0;border-left:4px solid #2563eb;background:#f8fafc;}
+.pod-linked-story a{font-weight:800;font-size:15px;color:#0f172a;text-decoration:none;display:block;margin-top:4px;}
+.pod-linked-story a:hover{text-decoration:underline;}
+.pod-more-list{display:flex;flex-direction:column;gap:12px;}
+.pod-more-card{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;text-decoration:none;color:inherit;padding-bottom:12px;border-bottom:1px solid #e2e8f0;}
+.pod-more-thumb{width:88px;height:56px;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;overflow:hidden;}
+.pod-more-thumb img{width:100%;height:100%;object-fit:cover;}
+.pod-more-title{font-size:14px;font-weight:700;line-height:1.3;margin:0 0 4px;}
+.pod-more-meta{font-size:11.5px;color:#64748b;}
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="pod-stage">
+    <div class="pod-stage-inner">
+        <a href="{{ url_for('main.audio') }}" class="pod-crumb">&larr; Back to {{ site_name }} Audio &amp; Podcasts</a>
+
+        <div class="pod-kicker-row">
+            <span class="pod-badge {{ 'pod-badge--vid' if episode.media_type == 'video' else '' }}">
+                {{ 'Video Podcast' if episode.media_type == 'video' else 'Studio Audio Podcast' }}
+            </span>
+            {% if episode.show_name %}<span style="font-size:12.5px;font-weight:700;color:#e2e8f0;text-transform:uppercase;letter-spacing:.05em;">{{ episode.show_name }}</span>{% endif %}
+            {% if episode.season_number or episode.episode_number %}
+            <span style="font-size:12px;color:#94a3b8;">
+                {% if episode.season_number %}S{{ episode.season_number }}{% endif %}{% if episode.episode_number %} E{{ episode.episode_number }}{% endif %}
+            </span>
+            {% endif %}
+        </div>
+
+        <h1>{{ episode.title }}</h1>
+
+        <div class="pod-stage-meta">
+            {% if episode.host_names %}<span>Hosted by <strong>{{ episode.host_names }}</strong></span>{% endif %}
+            {% if episode.category %}<span>&middot; {{ episode.category.name }}</span>{% endif %}
+            {% if episode.duration_label %}<span>&middot; {{ episode.duration_label }}</span>{% endif %}
+            {% if episode.published_at %}<span>&middot; {{ episode.published_at.strftime('%d %B %Y') }}</span>{% endif %}
+            <button type="button" onclick="sharePodcast()" style="margin-left:auto;background:transparent;border:1px solid #475569;color:#fff;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;">Share Episode</button>
+        </div>
+
+        {% if episode.media_type == 'video' %}
+        <div class="pod-video-frame">
+            {% if episode.effective_embed_url %}
+            <iframe src="{{ episode.effective_embed_url }}" title="{{ episode.title }}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture"></iframe>
+            {% else %}
+            <video id="pod-player-el" controls playsinline preload="metadata" {% if episode.cover_image %}poster="{{ episode.cover_image }}"{% endif %}>
+                <source src="{{ episode.media_url }}">
+                Your browser does not support video playback.
+            </video>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="pod-audio-deck">
+            <div class="pod-audio-art">
+                {% if episode.cover_image %}
+                <img src="{{ episode.cover_image }}" alt="{{ episode.title }}">
+                {% else %}
+                <span>ATN</span>
+                {% endif %}
+            </div>
+            <div>
+                <div style="font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#93c5fd;font-weight:700;">Original Studio Audio</div>
+                <div style="font-size:18px;font-weight:800;margin-top:4px;">{{ episode.title }}</div>
+                {% if episode.subtitle %}<div style="font-size:13.5px;color:#cbd5e1;margin-top:4px;">{{ episode.subtitle }}</div>{% endif %}
+                <audio id="pod-player-el" controls preload="metadata" src="{{ episode.media_url }}" class="pod-audio-native"></audio>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<div class="pod-body">
+    <div class="pod-notes">
+        <h2>About this episode</h2>
+        {% if episode.subtitle %}<p style="font-weight:600;margin-bottom:12px;">{{ episode.subtitle }}</p>{% endif %}
+        <p>{{ episode.description or 'Original newsroom broadcast from ' ~ site_name ~ '.' }}</p>
+
+        {% if episode.article %}
+        <div class="pod-linked-story">
+            <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#64748b;">Related News Report</span>
+            <a href="{{ url_for('main.article', slug=episode.article.slug) }}">{{ episode.article.title }} &rarr;</a>
+        </div>
+        {% endif %}
+    </div>
+
+    <aside>
+        <h2 style="font-size:16px;font-weight:800;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid #0f172a;">More Original Podcasts</h2>
+        <div class="pod-more-list">
+            {% for item in more_episodes %}
+            <a href="{{ url_for('main.podcast_detail', slug=item.slug) }}" class="pod-more-card">
+                <div class="pod-more-thumb">
+                    {% if item.cover_image %}<img src="{{ item.cover_image }}" alt="" loading="lazy">{% else %}<span>{{ item.media_type|upper }}</span>{% endif %}
+                </div>
+                <div>
+                    <div class="pod-more-title">{{ item.title }}</div>
+                    <div class="pod-more-meta">{{ item.media_type|upper }}{% if item.duration_label %} &middot; {{ item.duration_label }}{% endif %}</div>
+                </div>
+            </a>
+            {% else %}
+            <p style="font-size:13px;color:#64748b;">Explore more broadcasts on the <a href="{{ url_for('main.audio') }}">Audio Hub</a>.</p>
+            {% endfor %}
+        </div>
+    </aside>
+</div>
+
+<script>
+(function(){
+    let counted = false;
+    function pingPlay() {
+        if (counted) return;
+        counted = true;
+        fetch('/api/podcasts/{{ episode.id }}/play', { method: 'POST' }).catch(() => {});
+    }
+    const el = document.getElementById('pod-player-el');
+    if (el) el.addEventListener('play', pingPlay, { once: true });
+    else pingPlay();
+})();
+function sharePodcast() {
+    if (navigator.share) {
+        navigator.share({ title: {{ episode.title | tojson }}, url: location.href }).catch(() => {});
+    } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(location.href).then(() => alert('Episode link copied!'));
+    }
+}
+</script>
+{% endblock %}

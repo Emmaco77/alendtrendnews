@@ -540,3 +540,43 @@ def cron_ai_worker():
         return jsonify({'ok': False, 'error': 'job_id is required'}), 400
     res = process_batch_job_step(int(job_id), concurrency=2)
     return jsonify(res)
+
+
+@api_bp.route('/podcasts', methods=['GET'])
+def api_list_podcasts():
+    """Public JSON feed of published Original Audio & Video Podcasts."""
+    from app.models.podcast import PodcastEpisode
+
+    media_type = (request.args.get('type') or '').strip().lower()
+    cat_slug = (request.args.get('category') or '').strip().lower()
+    limit = min(max(request.args.get('limit', 24, type=int), 1), 60)
+
+    q = PodcastEpisode.query.filter_by(status='published')
+    if media_type in ('audio', 'video'):
+        q = q.filter_by(media_type=media_type)
+    if cat_slug:
+        cat = Category.query.filter(db.func.lower(Category.slug) == cat_slug).first()
+        if cat:
+            q = q.filter_by(category_id=cat.id)
+
+    rows = (
+        q.order_by(PodcastEpisode.is_featured.desc(), PodcastEpisode.published_at.desc(), PodcastEpisode.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return jsonify({'ok': True, 'count': len(rows), 'episodes': [r.to_dict() for r in rows]})
+
+
+@api_bp.route('/podcasts/<int:episode_id>/play', methods=['POST'])
+def api_track_podcast_play(episode_id):
+    """Increment play count when a listener starts an original audio or video podcast."""
+    from app.models.podcast import PodcastEpisode
+    try:
+        PodcastEpisode.query.filter_by(id=episode_id, status='published').update(
+            {PodcastEpisode.play_count: PodcastEpisode.play_count + 1},
+            synchronize_session=False,
+        )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+    return ('', 204)

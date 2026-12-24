@@ -146,14 +146,52 @@ def audio():
             'url': f'/article/{a.slug}',
         })
 
+    # Newsroom Original Audio & Video Podcasts
+    original_podcasts = []
+    try:
+        from app.models.podcast import PodcastEpisode
+        pq = PodcastEpisode.query.filter_by(status='published')
+        if active_desk:
+            cat_f = Category.query.filter(db.func.lower(Category.slug) == active_desk).first()
+            if cat_f:
+                pq = pq.filter_by(category_id=cat_f.id)
+        original_podcasts = (
+            pq.order_by(PodcastEpisode.is_featured.desc(), PodcastEpisode.published_at.desc(), PodcastEpisode.id.desc())
+            .limit(24)
+            .all()
+        )
+    except Exception:
+        original_podcasts = []
+
     return render_template(
         'audio.html',
         audio_briefing=audio_briefing,
+        original_podcasts=original_podcasts,
         audio_desks=audio_desks,
         active_desk=active_desk,
         no_welcome=True,
     )
 
+
+@main_bp.route('/podcast/<slug>')
+def podcast_detail(slug):
+    """Dedicated broadcast episode page for a newsroom-uploaded Original Audio or Video Podcast."""
+    from flask_login import current_user
+    from app.models.podcast import PodcastEpisode
+
+    ep = PodcastEpisode.query.filter_by(slug=slug).first_or_404()
+    if ep.status != 'published':
+        if not (current_user.is_authenticated and current_user.role in ('admin', 'editor')):
+            abort(404)
+
+    more_episodes = (
+        PodcastEpisode.query
+        .filter(PodcastEpisode.status == 'published', PodcastEpisode.id != ep.id)
+        .order_by(PodcastEpisode.is_featured.desc(), PodcastEpisode.published_at.desc(), PodcastEpisode.id.desc())
+        .limit(8)
+        .all()
+    )
+    return render_template('podcast_detail.html', episode=ep, more_episodes=more_episodes, no_welcome=True)
 
 
 @main_bp.route('/article/<slug>')
@@ -187,10 +225,24 @@ def article(slug):
         .order_by(Article.published_at.asc())
         .first()
     )
+
+    linked_podcasts = []
+    try:
+        from app.models.podcast import PodcastEpisode
+        linked_podcasts = (
+            PodcastEpisode.query
+            .filter_by(article_id=article.id, status='published')
+            .order_by(PodcastEpisode.is_featured.desc(), PodcastEpisode.published_at.desc())
+            .limit(4)
+            .all()
+        )
+    except Exception:
+        linked_podcasts = []
     
     return render_template(
         'article.html',
         article=article,
+        linked_podcasts=linked_podcasts,
         related=related,
         prev_article=prev_article,
         next_article=next_article
